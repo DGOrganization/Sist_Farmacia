@@ -1,0 +1,52 @@
+<div class="shell" [class.menu-abierto]="menuAbierto()">
+  <aside class="sidebar" aria-label="Navegación principal">
+    <div class="marca">
+      <span class="logo"><app-icon name="pill" [size]="20" /></span>
+      <div>
+        <strong>Farmacia POS</strong>
+        <span class="text-xs muted">Multisucursal</span>
+      </div>
+    </div>
+    <nav>
+      @for (item of items(); track item.ruta) {
+        <a [routerLink]="item.ruta" routerLinkActive="activo" (click)="menuAbierto.set(false)">
+          <app-icon [name]="item.icono" [size]="20" />
+          <span>{{ item.etiqueta }}</span>
+          @if (item.atajo) {
+            <kbd>{{ item.atajo }}</kbd>
+          }
+        </a>
+      }
+    </nav>
+    @if (auth.usuario(); as u) {
+      <div class="usuario">
+        <span class="avatar" aria-hidden="true">{{ iniciales() }}</span>
+        <div class="datos">
+          <strong>{{ u.nombreCompleto }}</strong>
+          <span class="text-xs muted">{{ etiquetaRol[u.rol] }}</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" (click)="auth.logout()"
+                aria-label="Cerrar sesión" title="Cerrar sesión">
+          <app-icon name="log-out" />
+        </button>
+      </div>
+    }
+  </aside>
+
+  <div class="backdrop" (click)="menuAbierto.set(false)" aria-hidden="true"></div>
+
+  <div class="principal">
+    <header class="topbar">
+      <button type="button" class="btn btn-ghost btn-icon menu-btn" (click)="menuAbierto.set(!menuAbierto())"
+              aria-label="Abrir menú">
+        <app-icon name="menu" />
+      </button>
+      <app-sucursal-selector />
+      <div class="espaciador"></div>
+      <app-theme-toggle />
+    </header>
+    <main id="contenido">
+      <router-outlet />
+    </main>
+  </div>
+</div>

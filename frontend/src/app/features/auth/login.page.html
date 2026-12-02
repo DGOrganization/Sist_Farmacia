@@ -1,0 +1,50 @@
+<div class="login">
+  <div class="tema"><app-theme-toggle /></div>
+  <section class="panel card">
+    <div class="marca">
+      <span class="logo"><app-icon name="pill" [size]="26" /></span>
+      <div>
+        <h1>Farmacia POS</h1>
+        <p class="muted">Punto de venta e inventario multisucursal</p>
+      </div>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="enviar()" novalidate>
+      @if (error(); as e) {
+        <div class="alert alert-danger" role="alert"><app-icon name="circle-alert" />{{ e }}</div>
+      }
+      <div class="field">
+        <label for="username">Usuario</label>
+        <input id="username" class="input input-lg" formControlName="username" autocomplete="username"
+               [class.invalid]="form.controls.username.touched && form.controls.username.invalid" autofocus />
+        @if (form.controls.username.touched && form.controls.username.invalid) {
+          <span class="error-text">Ingrese su usuario.</span>
+        }
+      </div>
+      <div class="field">
+        <label for="password">Contraseña</label>
+        <input id="password" class="input input-lg" type="password" formControlName="password"
+               autocomplete="current-password"
+               [class.invalid]="form.controls.password.touched && form.controls.password.invalid" />
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <span class="error-text">Ingrese su contraseña.</span>
+        }
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" [disabled]="enviando()">
+        <app-icon name="lock" />
+        {{ enviando() ? 'Verificando…' : 'Iniciar sesión' }}
+      </button>
+    </form>
+
+    @if (mostrarDemo) {
+      <div class="demo">
+        <span class="text-xs muted">Usuarios demo (contraseña <code>Farmacia123!</code>):</span>
+        <div class="chips">
+          @for (u of usuariosDemo; track u) {
+            <button type="button" class="btn btn-secondary btn-sm" (click)="usarDemo(u)">{{ u }}</button>
+          }
+        </div>
+      </div>
+    }
+  </section>
+</div>
