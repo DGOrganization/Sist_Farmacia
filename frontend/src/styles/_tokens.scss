@@ -62,6 +62,10 @@
   --info: #1d5fa8;
   --info-soft: #e8f0fb;
 
+  // Gráficos (serie única). Validado: banda de luminosidad, croma y contraste >= 3:1 sobre la superficie.
+  --chart-1: #0a9086;
+  --chart-grid: #e3e9ec;
+
   --shadow-sm: 0 1px 2px rgb(16 33 43 / 0.06), 0 1px 3px rgb(16 33 43 / 0.06);
   --shadow-md: 0 4px 12px rgb(16 33 43 / 0.08), 0 2px 4px rgb(16 33 43 / 0.05);
   --shadow-lg: 0 18px 40px rgb(16 33 43 / 0.16);
@@ -94,6 +98,9 @@
   --danger-soft: #3a1c1b;
   --info: #7fb3f0;
   --info-soft: #172a40;
+
+  --chart-1: #2bb0a3;
+  --chart-grid: #223038;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-md: 0 4px 14px rgb(0 0 0 / 0.45);
