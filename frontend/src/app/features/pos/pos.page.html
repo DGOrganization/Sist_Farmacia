@@ -104,8 +104,29 @@
                     <button type="button" class="btn btn-secondary btn-icon btn-sm" (click)="cambiarCantidad(i, l.cantidad + 1)" aria-label="Más">
                       <app-icon name="plus" [size]="14" /></button>
                   </div>
-                  <strong class="num">{{ l.montos.total / 100 | moneda }}</strong>
+                  @if (descuentoMax() > 0) {
+                    <button type="button" class="btn btn-ghost btn-sm desc-btn" [class.activo]="l.descuentoPct > 0"
+                            (click)="descuentoEditando.set(descuentoEditando() === i ? null : i); $event.stopPropagation()"
+                            [attr.aria-label]="'Descuento para ' + l.producto.nombreComercial" [attr.aria-expanded]="descuentoEditando() === i">
+                      <app-icon name="tag" [size]="14" />{{ l.descuentoPct > 0 ? l.descuentoPct + ' %' : 'Desc.' }}
+                    </button>
+                  }
+                  <div class="l-total">
+                    <strong class="num">{{ l.montos.total / 100 | moneda }}</strong>
+                    @if (l.montos.descuento > 0) {
+                      <span class="num text-xs ahorro">−{{ l.montos.descuento / 100 | moneda }}</span>
+                    }
+                  </div>
                 </div>
+                @if (descuentoEditando() === i) {
+                  <div class="desc-editor" (click)="$event.stopPropagation()">
+                    <label [for]="'desc-' + i" class="text-xs">Descuento % (máx. {{ descuentoMax() }})</label>
+                    <input [id]="'desc-' + i" class="input num" type="number" min="0" [max]="descuentoMax()" step="0.5"
+                           [ngModel]="l.descuentoPct" (ngModelChange)="fijarDescuento(i, $event)" />
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="fijarDescuento(i, 0)">Quitar</button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="descuentoEditando.set(null)">Listo</button>
+                  </div>
+                }
                 @if (l.producto.requiereReceta) {
                   <input class="input receta" [class.invalid]="!l.numeroReceta.trim()" placeholder="N.º de receta médica (obligatorio)"
                          [ngModel]="l.numeroReceta" (ngModelChange)="carrito.actualizar(i, { numeroReceta: $event })" />

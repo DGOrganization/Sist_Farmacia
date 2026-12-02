@@ -50,6 +50,21 @@ import { MonedaPipe } from '../../shared/pipes/moneda.pipe';
         }
         @if (v.cambio > 0) { <div class="total"><dt>CAMBIO</dt><dd class="num">{{ v.cambio | moneda }}</dd></div> }
       </dl>
+      @if (v.devoluciones.length) {
+        <section class="devs">
+          <strong>DEVOLUCIONES</strong>
+          @for (d of v.devoluciones; track d.id) {
+            <div class="dev">
+              <div class="fila"><span>{{ d.numero }} · {{ d.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</span><span class="num">−{{ d.total | moneda }}</span></div>
+              @for (l of d.lineas; track l.productoId + '-' + l.reintegrado) {
+                <small>{{ l.cantidad }} × {{ l.nombreComercial }} {{ l.reintegrado ? '(reintegrado)' : '(merma)' }}</small>
+              }
+              <small>{{ etiquetaMetodo[d.metodoReembolso] }}{{ d.referencia ? ' · ' + d.referencia : '' }} · {{ d.motivo }}</small>
+            </div>
+          }
+          <div class="fila total"><span>NETO</span><span class="num">{{ v.total - v.totalDevuelto | moneda }}</span></div>
+        </section>
+      }
       <footer>Gracias por su compra. Conserve este comprobante.</footer>
     </article>
   `,
@@ -73,6 +88,9 @@ import { MonedaPipe } from '../../shared/pipes/moneda.pipe';
     dt, dd { margin: 0; }
     .total { font-weight: 700; font-size: 14px; margin-top: 4px; }
     footer { text-align: center; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #999; }
+    .devs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #999; display: flex; flex-direction: column; gap: 4px; }
+    .dev small { display: block; color: #444; }
+    .fila { display: flex; justify-content: space-between; }
     .sello { text-align: center; font-weight: 700; color: #b42318; border: 2px solid #b42318; padding: 4px; margin: 8px 0; }
   `,
 })
