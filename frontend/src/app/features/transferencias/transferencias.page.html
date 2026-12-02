@@ -1,0 +1,140 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Transferencias entre sucursales</h1>
+      <p class="subtitle">Solicitudes, envíos y recepciones de {{ ctx.activa()?.nombre }}</p>
+    </div>
+    @if (esSupervisor()) {
+      <button class="btn btn-primary" type="button" (click)="nuevaAbierta.set(true)"><app-icon name="plus" /> Nueva transferencia</button>
+    }
+  </header>
+
+  <div class="filtros">
+    <div class="tabs" role="tablist">
+      @for (d of [{ v: 'ENTRANTES', e: 'Entrantes' }, { v: 'SALIENTES', e: 'Salientes' }, { v: '', e: 'Todas' }]; track d.v) {
+        <button type="button" role="tab" [attr.aria-selected]="direccion() === d.v" [class.activo]="direccion() === d.v"
+                (click)="direccion.set($any(d.v))">{{ d.e }}</button>
+      }
+    </div>
+    <select class="select estado" aria-label="Filtrar por estado" (change)="estado.set($any($event.target).value)">
+      <option value="">Todos los estados</option>
+      <option value="SOLICITADA">Solicitada</option>
+      <option value="ENVIADA">En tránsito</option>
+      <option value="RECIBIDA">Recibida</option>
+      <option value="CANCELADA">Cancelada</option>
+    </select>
+  </div>
+
+  <section class="card">
+    @switch (vista().estado) {
+      @case ('cargando') { <div class="card-body"><span class="skeleton" style="height: 200px"></span></div> }
+      @case ('error') {
+        <app-estado-vista tipo="error" titulo="No se pudieron cargar las transferencias" [mensaje]="$any(vista()).mensaje" (reintentar)="refrescar()" />
+      }
+      @case ('listo') {
+        @if (items().length === 0) {
+          <app-estado-vista icono="truck" titulo="Sin transferencias" mensaje="No hay transferencias con estos filtros." />
+        } @else {
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Número</th><th>Ruta</th><th class="num">Productos</th><th class="num">Unidades</th><th>Solicitó</th><th>Fecha</th><th>Estado</th></tr></thead>
+              <tbody>
+                @for (t of items(); track t.id) {
+                  <tr class="fila" (click)="abrir(t.id)">
+                    <td class="tabular"><strong>{{ t.numero }}</strong></td>
+                    <td><span class="ruta">{{ t.origen }} <app-icon name="chevron-right" [size]="14" /> {{ t.destino }}</span></td>
+                    <td class="num">{{ t.productos }}</td>
+                    <td class="num">{{ t.unidades }}</td>
+                    <td>{{ t.solicitadoPor }}</td>
+                    <td class="tabular">{{ t.actualizadoEn | date: 'dd/MM HH:mm' }}</td>
+                    <td><span class="badge" [class]="'badge ' + claseEstado[t.estado]">{{ etiquetaEstado[t.estado] }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    }
+  </section>
+</div>
+
+@if (detalle(); as t) {
+  <div class="dialog-backdrop drawer-backdrop" (click)="detalle.set(null)"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="tr-titulo" (keydown.escape)="detalle.set(null)">
+    <header class="drawer-header">
+      <div>
+        <h2 id="tr-titulo">{{ t.numero }}</h2>
+        <span class="ruta muted">{{ t.origen }} <app-icon name="chevron-right" [size]="14" /> {{ t.destino }}</span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon" (click)="detalle.set(null)" aria-label="Cerrar"><app-icon name="x" /></button>
+    </header>
+    <div class="drawer-body">
+      <span class="badge" [class]="'badge ' + claseEstado[t.estado]">{{ etiquetaEstado[t.estado] }}</span>
+      <ol class="linea-tiempo">
+        <li class="hecho"><strong>Solicitada</strong> {{ t.solicitadoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ t.solicitadoPor }}</li>
+        <li [class.hecho]="t.enviadoEn"><strong>Enviada</strong> {{ t.enviadoEn ? (t.enviadoEn | date: 'dd/MM/yyyy HH:mm') + ' · ' + t.enviadoPor : 'pendiente' }}</li>
+        @if (t.estado === 'CANCELADA') {
+          <li class="cancelada"><strong>Cancelada</strong> {{ t.canceladoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ t.canceladoPor }}</li>
+        } @else {
+          <li [class.hecho]="t.recibidoEn"><strong>Recibida</strong> {{ t.recibidoEn ? (t.recibidoEn | date: 'dd/MM/yyyy HH:mm') + ' · ' + t.recibidoPor : 'pendiente' }}</li>
+        }
+      </ol>
+      @if (t.observaciones) { <p class="text-sm"><strong>Obs.:</strong> {{ t.observaciones }}</p> }
+
+      @let editarEnvio = t.estado === 'SOLICITADA' && esOrigen() && esSupervisor();
+      <table class="table">
+        <thead><tr><th>Producto</th><th class="num">Solic.</th>
+          @if (editarEnvio) { <th class="num">Stock origen</th><th class="num">Enviar</th> } @else { <th class="num">Enviado</th> }
+        </tr></thead>
+        <tbody>
+          @for (l of t.lineas; track l.productoId) {
+            <tr>
+              <td>
+                <strong>{{ l.nombreComercial }}</strong><div class="text-xs muted">{{ l.presentacion }}</div>
+                @for (lt of l.lotes; track lt.numeroLote) {
+                  <div class="text-xs muted tabular">Lote {{ lt.numeroLote }} · vence {{ lt.fechaVencimiento | fechaCorta }} · {{ lt.cantidad }} u.</div>
+                }
+              </td>
+              <td class="num">{{ l.cantidadSolicitada }}</td>
+              @if (editarEnvio) {
+                <td class="num">{{ l.stockOrigen }}</td>
+                <td class="num"><input class="input num cant" type="number" min="0" [max]="l.cantidadSolicitada"
+                                       [ngModel]="cantidades()[l.productoId]" (ngModelChange)="fijarCantidad(l.productoId, $event)"
+                                       [attr.aria-label]="'Cantidad a enviar de ' + l.nombreComercial" /></td>
+              } @else {
+                <td class="num">{{ l.cantidadEnviada ?? '—' }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      @if (errorDetalle(); as e) { <div class="alert alert-danger">{{ e }}</div> }
+
+      @if (esSupervisor()) {
+        <div class="acciones">
+          @if (t.estado === 'SOLICITADA') {
+            <button type="button" class="btn btn-secondary" (click)="cancelar()" [disabled]="procesando()"><app-icon name="ban" /> Cancelar</button>
+          }
+          @if (editarEnvio) {
+            <button type="button" class="btn btn-primary" (click)="enviar()" [disabled]="procesando()"><app-icon name="truck" /> Despachar envío</button>
+          }
+          @if (t.estado === 'ENVIADA' && esDestino()) {
+            <button type="button" class="btn btn-primary" (click)="recibir()" [disabled]="procesando()"><app-icon name="package-check" /> Confirmar recepción</button>
+          }
+        </div>
+        @if (t.estado === 'SOLICITADA' && !esOrigen()) {
+          <p class="text-xs muted">El despacho lo realiza la sucursal de origen ({{ t.origen }}).</p>
+        }
+        @if (t.estado === 'ENVIADA' && !esDestino()) {
+          <p class="text-xs muted">En tránsito: la recepción la confirma {{ t.destino }}.</p>
+        }
+      }
+    </div>
+  </aside>
+}
+
+@if (nuevaAbierta()) {
+  <app-nueva-transferencia-dialog (cerrar)="nuevaAbierta.set(false)" (creada)="alCrear($event)" />
+}

@@ -1,0 +1,79 @@
+<div class="dialog-backdrop" (click)="!enviando() && cerrar.emit()">
+  <div class="dialog nueva" role="dialog" aria-modal="true" aria-labelledby="nt-titulo" (click)="$event.stopPropagation()"
+       (keydown.escape)="cerrar.emit()">
+    <div class="card-header">
+      <h2 id="nt-titulo">Nueva transferencia</h2>
+      <button type="button" class="btn btn-ghost btn-icon" (click)="cerrar.emit()" aria-label="Cerrar"><app-icon name="x" /></button>
+    </div>
+    <div class="card-body cuerpo">
+      <div class="modo" role="radiogroup" aria-label="Tipo de transferencia">
+        <button type="button" class="btn btn-secondary" [class.activo]="modo() === 'SOLICITAR'" (click)="cambiarModo('SOLICITAR')"
+                role="radio" [attr.aria-checked]="modo() === 'SOLICITAR'">
+          <strong>Solicitar mercadería</strong><span class="text-xs">Otra sucursal envía a {{ ctx.activa()?.nombre }}</span>
+        </button>
+        <button type="button" class="btn btn-secondary" [class.activo]="modo() === 'ENVIAR'" (click)="cambiarModo('ENVIAR')"
+                role="radio" [attr.aria-checked]="modo() === 'ENVIAR'">
+          <strong>Enviar mercadería</strong><span class="text-xs">{{ ctx.activa()?.nombre }} envía a otra sucursal</span>
+        </button>
+      </div>
+
+      <div class="field">
+        <label for="otra">{{ modo() === 'SOLICITAR' ? 'Sucursal de origen' : 'Sucursal de destino' }}</label>
+        <select id="otra" class="select" (change)="cambiarSucursal($any($event.target).value)">
+          <option value="">Seleccione…</option>
+          @for (s of otras(); track s.id) {
+            <option [value]="s.id" [selected]="s.id === otraSucursalId()">{{ s.codigo }} · {{ s.nombre }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="field buscar">
+        <label for="nt-buscar">Agregar producto</label>
+        <input id="nt-buscar" class="input" autocomplete="off" placeholder="Nombre, principio activo o código"
+               [ngModel]="q()" (ngModelChange)="q.set($event)" />
+        @if (q().trim().length >= 2 && sugerencias().length) {
+          <div class="sugerencias" role="listbox">
+            @for (p of sugerencias(); track p.id) {
+              <button type="button" role="option" (click)="agregar(p)">
+                <span><strong>{{ p.nombreComercial }}</strong> <span class="muted text-xs">{{ p.presentacion }}</span></span>
+                <span class="text-xs muted">aquí: {{ p.stockLocal }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (lineas().length) {
+        <table class="table">
+          <thead><tr><th>Producto</th><th class="num">Disp. en origen</th><th class="num">Cantidad</th><th></th></tr></thead>
+          <tbody>
+            @for (l of lineas(); track l.producto.id; let i = $index) {
+              <tr>
+                <td><strong>{{ l.producto.nombreComercial }}</strong><div class="text-xs muted">{{ l.producto.presentacion }}</div></td>
+                <td class="num">
+                  @if (l.disponibleOrigen === null) { <span class="muted">—</span> }
+                  @else { <span class="badge" [class.badge-danger]="l.disponibleOrigen < l.cantidad" [class.badge-success]="l.disponibleOrigen >= l.cantidad">{{ l.disponibleOrigen }}</span> }
+                </td>
+                <td class="num"><input class="input num" type="number" min="1" [ngModel]="l.cantidad" (ngModelChange)="fijarCantidad(i, $event)"
+                                       [attr.aria-label]="'Cantidad de ' + l.producto.nombreComercial" /></td>
+                <td><button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="quitar(i)" aria-label="Quitar"><app-icon name="trash-2" [size]="16" /></button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      <div class="field">
+        <label for="nt-obs">Observaciones</label>
+        <input id="nt-obs" class="input" maxlength="500" [(ngModel)]="observaciones" />
+      </div>
+      @if (error(); as e) { <div class="alert alert-danger">{{ e }}</div> }
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-ghost" (click)="cerrar.emit()">Cancelar</button>
+      <button type="button" class="btn btn-primary" (click)="crear()" [disabled]="enviando()">
+        <app-icon name="send" /> {{ enviando() ? 'Creando…' : 'Crear transferencia' }}
+      </button>
+    </div>
+  </div>
+</div>
