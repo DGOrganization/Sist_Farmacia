@@ -1,17 +1,21 @@
-<div class="page">
+<div class="page reporte">
   <header class="page-header">
     <div>
       <h1>Reportes de ventas</h1>
-      <p class="subtitle">{{ alcance() === 'CADENA' ? 'Toda la cadena' : ctx.activa()?.nombre }} · del {{ desde() }} al {{ hasta() }}</p>
+      <p class="subtitle">{{ nombreAlcance() }} · del {{ desde() }} al {{ hasta() }}</p>
     </div>
-    <button class="btn btn-secondary" type="button" (click)="exportar()" [disabled]="descargando()">
-      <app-icon name="download" /> {{ descargando() ? 'Generando…' : 'Exportar CSV' }}
-    </button>
+    <div class="acciones no-print">
+      <button class="btn btn-secondary" type="button" (click)="imprimir()"><app-icon name="printer" /> Imprimir</button>
+      <button class="btn btn-secondary" type="button" (click)="exportar()" [disabled]="descargando()">
+        <app-icon name="download" /> {{ descargando() ? 'Generando…' : 'Exportar CSV' }}
+      </button>
+    </div>
   </header>
 
   <!-- Filtros en una sola fila -->
-  <section class="filtros card">
+  <section class="filtros card no-print" aria-label="Filtros">
     <div class="presets" role="group" aria-label="Rango rápido">
+      <button type="button" [class.activo]="preset() === 'hoy'" (click)="usarPreset('hoy')">Hoy</button>
       <button type="button" [class.activo]="preset() === '7'" (click)="usarPreset('7')">7 días</button>
       <button type="button" [class.activo]="preset() === '30'" (click)="usarPreset('30')">30 días</button>
       <button type="button" [class.activo]="preset() === 'mes'" (click)="usarPreset('mes')">Este mes</button>
@@ -23,19 +27,27 @@
       <label class="visually-hidden" for="r-hasta">Hasta</label>
       <input id="r-hasta" class="input" type="date" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" />
     </div>
-    @if (esAdmin()) {
-      <div class="presets" role="group" aria-label="Alcance">
-        <button type="button" [class.activo]="alcance() === 'SUCURSAL'" (click)="alcance.set('SUCURSAL')"><app-icon name="store" [size]="16" /> Sucursal activa</button>
-        <button type="button" [class.activo]="alcance() === 'CADENA'" (click)="alcance.set('CADENA')"><app-icon name="building-2" [size]="16" /> Toda la cadena</button>
-      </div>
-    }
+    <div class="sucursal">
+      <app-icon name="store" [size]="16" />
+      <label class="visually-hidden" for="r-sucursal">Sucursal</label>
+      <select id="r-sucursal" class="select" (change)="cambiarSucursal($any($event.target).value)">
+        @if (esAdmin()) {
+          <option value="TODAS" [selected]="filtro().sucursalId === 'TODAS'">Todas las sucursales</option>
+        }
+        @for (s of sucursalesElegibles(); track s.id) {
+          <option [value]="s.id" [selected]="filtro().sucursalId === s.id">{{ s.codigo }} · {{ s.nombre }}</option>
+        }
+      </select>
+    </div>
   </section>
 
   @switch (vista().estado) {
     @case ('cargando') {
       <div class="kpi-grid">
-        @for (s of [1, 2, 3, 4]; track s) { <div class="card kpi"><span class="skeleton" style="height: 14px; width: 50%"></span>
-          <span class="skeleton" style="height: 30px; width: 70%; margin-top: 8px"></span></div> }
+        @for (s of [1, 2, 3, 4, 5]; track s) {
+          <div class="card kpi"><span class="skeleton" style="height: 14px; width: 50%"></span>
+            <span class="skeleton" style="height: 30px; width: 70%; margin-top: 8px"></span></div>
+        }
       </div>
       <span class="skeleton" style="height: 300px"></span>
     }
@@ -47,11 +59,12 @@
         @let a = d.resumen.actual;
         @let p = d.resumen.anterior;
         <!-- KPI -->
-        <section class="kpi-grid" aria-label="Indicadores">
+        <section class="kpi-grid kpi5" aria-label="Indicadores">
           @for (k of [
-            { l: 'Ventas totales', v: (a.total | moneda), d: delta(a.total, p.total), bueno: true, f: a.ventas + ' tickets' },
-            { l: 'Ticket promedio', v: (a.ticketPromedio | moneda), d: delta(a.ticketPromedio, p.ticketPromedio), bueno: true, f: a.unidades + ' unidades' },
+            { l: 'Ventas netas', v: (a.totalNeto | moneda), d: delta(a.totalNeto, p.totalNeto), bueno: true, f: 'Bruto ' + (a.total | moneda) },
+            { l: 'Tickets', v: a.ventas + '', d: delta(a.ventas, p.ventas), bueno: true, f: 'Promedio ' + (a.ticketPromedio | moneda) + ' · ' + a.unidades + ' u.' },
             { l: 'Margen bruto', v: (a.margenBruto | moneda), d: delta(a.margenBruto, p.margenBruto), bueno: true, f: a.margenPct + ' % sobre venta neta' },
+            { l: 'Devoluciones', v: (a.totalDevuelto | moneda), d: delta(a.totalDevuelto, p.totalDevuelto), bueno: false, f: a.devoluciones + ' devoluciones' },
             { l: 'Anulaciones', v: a.anuladas + '', d: delta(a.anuladas, p.anuladas), bueno: false, f: (a.totalAnulado | moneda) + ' anulado' }
           ]; track k.l) {
             <div class="card kpi">
@@ -73,35 +86,72 @@
         <section class="card">
           <div class="card-header">
             <div>
-              <h3>Ventas por día</h3>
-              <p class="text-xs muted">Total cobrado (IVA incluido), ventas completadas</p>
+              <h3>Ventas netas por día</h3>
+              <p class="text-xs muted">Total cobrado menos devoluciones del día (IVA incluido)</p>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="verTablaDiaria.set(!verTablaDiaria())">
-              <app-icon [name]="verTablaDiaria() ? 'chart-column' : 'clipboard-list'" [size]="16" /> {{ verTablaDiaria() ? 'Ver gráfico' : 'Ver tabla' }}
+            <button type="button" class="btn btn-ghost btn-sm no-print" (click)="alternarTabla('diarias')">
+              <app-icon [name]="verTabla()['diarias'] ? 'chart-column' : 'clipboard-list'" [size]="16" /> {{ verTabla()['diarias'] ? 'Ver gráfico' : 'Ver tabla' }}
             </button>
           </div>
           <div class="card-body">
-            @if (verTablaDiaria()) {
-              <div class="table-wrap tabla-diaria">
+            @if (verTabla()['diarias']) {
+              <div class="table-wrap alto">
                 <table class="table">
-                  <thead><tr><th>Fecha</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+                  <thead><tr><th>Fecha</th><th class="num">Ventas</th><th class="num">Bruto</th><th class="num">Devuelto</th><th class="num">Neto</th></tr></thead>
                   <tbody>
-                    @for (x of d.diarias; track x.fecha) {
-                      <tr><td class="tabular">{{ x.fecha }}</td><td class="num">{{ x.ventas }}</td><td class="num">{{ x.total | moneda }}</td></tr>
+                    @for (x of d.diarias.filas; track x.fecha) {
+                      <tr><td class="tabular">{{ x.fecha }}</td><td class="num">{{ x.ventas }}</td><td class="num">{{ x.total | moneda }}</td>
+                        <td class="num">{{ x.devuelto | moneda }}</td><td class="num">{{ x.neto | moneda }}</td></tr>
                     }
                   </tbody>
+                  <tfoot><tr><th>Total</th><th class="num">{{ d.diarias.totales['ventas'] }}</th><th class="num">{{ d.diarias.totales['total'] | moneda }}</th>
+                    <th class="num">{{ d.diarias.totales['devuelto'] | moneda }}</th><th class="num">{{ d.diarias.totales['neto'] | moneda }}</th></tr></tfoot>
                 </table>
               </div>
             } @else {
-              <app-grafico-columnas [datos]="puntosDiarios()" [formato]="formatoMoneda" [formatoEje]="formatoEje"
-                                    titulo="Ventas por día" />
+              <app-grafico-columnas [datos]="puntosDiarios()" [formato]="formatoMoneda" [formatoEje]="formatoEje" titulo="Ventas netas por día" />
+            }
+          </div>
+        </section>
+
+        <!-- Franja horaria -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3>Ventas por franja horaria</h3>
+              <p class="text-xs muted">
+                Total cobrado por hora del día
+                @if (horaPico(); as h) { · hora pico <strong>{{ h.hora }}:00</strong> ({{ h.total | moneda }}, {{ h.ventas }} ventas) }
+              </p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm no-print" (click)="alternarTabla('franjas')">
+              <app-icon [name]="verTabla()['franjas'] ? 'chart-column' : 'clipboard-list'" [size]="16" /> {{ verTabla()['franjas'] ? 'Ver gráfico' : 'Ver tabla' }}
+            </button>
+          </div>
+          <div class="card-body">
+            @if (verTabla()['franjas']) {
+              <div class="table-wrap alto">
+                <table class="table">
+                  <thead><tr><th>Hora</th><th class="num">Ventas</th><th class="num">Total</th><th class="num">Ticket promedio</th></tr></thead>
+                  <tbody>
+                    @for (x of d.franjas.filas; track x.hora) {
+                      <tr><td class="tabular">{{ x.hora }}:00–{{ x.hora }}:59</td><td class="num">{{ x.ventas }}</td>
+                        <td class="num">{{ x.total | moneda }}</td><td class="num">{{ x.ticketPromedio | moneda }}</td></tr>
+                    }
+                  </tbody>
+                  <tfoot><tr><th>Total</th><th class="num">{{ d.franjas.totales['ventas'] }}</th><th class="num">{{ d.franjas.totales['total'] | moneda }}</th><th></th></tr></tfoot>
+                </table>
+              </div>
+            } @else {
+              <app-grafico-columnas [datos]="puntosFranjas()" [formato]="formatoMoneda" [formatoEje]="formatoEje" titulo="Ventas por hora" [alto]="220" />
             }
           </div>
         </section>
 
         <div class="dos">
           <section class="card">
-            <div class="card-header"><h3>Métodos de pago</h3></div>
+            <div class="card-header"><h3>Métodos de pago</h3>
+              <span class="text-xs muted tabular">{{ d.metodos.totales['transacciones'] }} pagos · {{ d.metodos.totales['total'] | moneda }}</span></div>
             <div class="card-body">
               @if (barrasMetodos().length) {
                 <app-barras-horizontales [datos]="barrasMetodos()" [formato]="formatoMoneda" titulo="Ventas por método de pago" />
@@ -109,111 +159,195 @@
             </div>
           </section>
 
-          @if (esAdmin()) {
-            <section class="card">
-              <div class="card-header"><h3>Comparativo por sucursal</h3></div>
-              <div class="card-body">
-                <app-barras-horizontales [datos]="barrasSucursales()" [formato]="formatoMoneda" titulo="Ventas por sucursal" />
-              </div>
-            </section>
-          } @else {
-            <section class="card">
-              <div class="card-header"><h3>Ventas por cajero</h3></div>
-              <div class="table-wrap">
-                <table class="table">
-                  <thead><tr><th>Cajero</th><th class="num">Ventas</th><th class="num">Anul.</th><th class="num">Total</th></tr></thead>
-                  <tbody>
-                    @for (c of d.cajeros; track c.cajero + c.sucursal) {
-                      <tr><td>{{ c.cajero }}</td><td class="num">{{ c.ventas }}</td><td class="num">{{ c.anuladas }}</td><td class="num">{{ c.total | moneda }}</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          }
+          <section class="card">
+            <div class="card-header"><h3>Ventas por categoría</h3>
+              <span class="text-xs muted tabular">{{ d.categorias.totales['unidades'] }} u. · {{ d.categorias.totales['total'] | moneda }}</span></div>
+            <div class="card-body">
+              @if (barrasCategorias().length) {
+                <app-barras-horizontales [datos]="barrasCategorias()" [formato]="formatoMoneda" titulo="Ventas por categoría" />
+              } @else { <p class="muted text-sm">Sin ventas en el período.</p> }
+            </div>
+          </section>
         </div>
 
-        <!-- Top productos -->
-        <section class="card">
-          <div class="card-header">
-            <h3>Productos más vendidos</h3>
-            <div class="presets pequeno" role="group" aria-label="Ordenar por">
-              <button type="button" [class.activo]="ordenTop() === 'TOTAL'" (click)="ordenTop.set('TOTAL')">Importe</button>
-              <button type="button" [class.activo]="ordenTop() === 'UNIDADES'" (click)="ordenTop.set('UNIDADES')">Unidades</button>
-              <button type="button" [class.activo]="ordenTop() === 'MARGEN'" (click)="ordenTop.set('MARGEN')">Margen</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table class="table">
-              <thead><tr><th>#</th><th>Producto</th><th class="barra-col"></th><th class="num">Unidades</th><th class="num">Importe</th><th class="num">Margen</th></tr></thead>
-              <tbody>
-                @for (t of d.top; track t.productoId; let i = $index) {
-                  <tr>
-                    <td class="muted tabular">{{ i + 1 }}</td>
-                    <td><strong>{{ t.nombreComercial }}</strong><div class="text-xs muted">{{ t.presentacion }} · {{ t.sku }}</div></td>
-                    <td class="barra-col"><span class="mini-barra" [style.width.%]="(valorTop(t) / maxTop()) * 100"></span></td>
-                    <td class="num">{{ t.unidades }}</td>
-                    <td class="num">{{ t.total | moneda }}</td>
-                    <td class="num">{{ t.margen | moneda }}</td>
-                  </tr>
-                } @empty { <tr><td colspan="6" class="muted">Sin ventas en el período.</td></tr> }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <div class="dos">
+        @if (d.sucursales; as suc) {
           <section class="card">
-            <div class="card-header"><h3>Inventario valorizado</h3><span class="text-xs muted">Existencias actuales</span></div>
+            <div class="card-header"><h3>Comparativo por sucursal</h3></div>
+            <div class="card-body">
+              <app-barras-horizontales [datos]="barrasSucursales()" [formato]="formatoMoneda" titulo="Ventas por sucursal" />
+            </div>
             <div class="table-wrap">
               <table class="table">
-                <thead><tr><th>Sucursal</th><th class="num">Unidades</th><th class="num">A costo</th><th class="num">A precio venta</th><th class="num">Por vencer (≤90 d)</th></tr></thead>
+                <thead><tr><th>Sucursal</th><th class="num">Ventas</th><th class="num">Bruto</th><th class="num">Devuelto</th><th class="num">Ticket prom.</th><th class="num">Margen bruto</th></tr></thead>
                 <tbody>
-                  @for (s of d.inventario; track s.sucursalId) {
-                    <tr>
-                      <td><strong>{{ s.codigo }}</strong> {{ s.nombre }}</td>
-                      <td class="num">{{ s.unidades }}</td>
-                      <td class="num">{{ s.valorCosto | moneda }}</td>
-                      <td class="num">{{ s.valorVenta | moneda }}</td>
-                      <td class="num">
-                        @if (s.unidadesPorVencer > 0) {
-                          <span class="badge badge-warning"><app-icon name="calendar-clock" [size]="12" />{{ s.valorPorVencer | moneda }}</span>
-                        } @else { — }
-                      </td>
-                    </tr>
+                  @for (s of suc.filas; track s.sucursalId) {
+                    <tr><td><strong>{{ s.codigo }}</strong> {{ s.nombre }}</td><td class="num">{{ s.ventas }}</td><td class="num">{{ s.total | moneda }}</td>
+                      <td class="num">{{ s.devuelto | moneda }}</td><td class="num">{{ s.ticketPromedio | moneda }}</td><td class="num">{{ s.margenBruto | moneda }}</td></tr>
                   }
                 </tbody>
+                <tfoot><tr><th>Total cadena</th><th class="num">{{ suc.totales['ventas'] }}</th><th class="num">{{ suc.totales['total'] | moneda }}</th>
+                  <th class="num">{{ suc.totales['devuelto'] | moneda }}</th><th></th><th class="num">{{ suc.totales['margenBruto'] | moneda }}</th></tr></tfoot>
               </table>
             </div>
           </section>
-
-          <section class="card">
-            <div class="card-header"><h3>Cortes con diferencia</h3><span class="text-xs muted">{{ d.cortes.length }} cortes en el período</span></div>
-            <div class="table-wrap cortes">
-              <table class="table">
-                <thead><tr><th>Fecha</th><th>Suc.</th><th>Cajero</th><th class="num">Esperado</th><th class="num">Diferencia</th></tr></thead>
-                <tbody>
-                  @for (c of cortesConDiferencia(); track c.turnoId) {
-                    <tr [title]="c.observaciones ?? ''">
-                      <td class="tabular">{{ c.cerradoEn | date: 'dd/MM HH:mm' }}</td>
-                      <td>{{ c.sucursal }}</td>
-                      <td>{{ c.cajero }}</td>
-                      <td class="num">{{ c.efectivoEsperado | moneda }}</td>
-                      <td class="num">
-                        <span class="badge" [class.badge-danger]="c.diferencia < 0" [class.badge-warning]="c.diferencia > 0">
-                          {{ c.diferencia < 0 ? 'Faltante' : 'Sobrante' }} {{ c.diferencia | moneda }}
-                        </span>
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr><td colspan="5"><span class="badge badge-success"><app-icon name="circle-check" [size]="12" />Todos los cortes cuadran</span></td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+        }
       }
     }
   }
+
+  <!-- Top productos (paginado) -->
+  <section class="card">
+    <div class="card-header">
+      <h3>Productos más vendidos</h3>
+      <div class="presets pequeno no-print" role="group" aria-label="Ordenar por">
+        <button type="button" [class.activo]="ordenTop() === 'TOTAL'" (click)="ordenTop.set('TOTAL'); pagTop.set(0)">Importe</button>
+        <button type="button" [class.activo]="ordenTop() === 'UNIDADES'" (click)="ordenTop.set('UNIDADES'); pagTop.set(0)">Unidades</button>
+        <button type="button" [class.activo]="ordenTop() === 'MARGEN'" (click)="ordenTop.set('MARGEN'); pagTop.set(0)">Margen</button>
+      </div>
+    </div>
+    @if (top().error; as e) { <div class="alert alert-danger mx">{{ e }}</div> }
+    @if (top().pagina; as pg) {
+      <div class="table-wrap" [class.cargando]="top().cargando">
+        <table class="table">
+          <thead><tr><th>#</th><th>Producto</th><th>Categoría</th><th class="barra-col"></th><th class="num">Unidades</th><th class="num">Importe</th><th class="num">Margen</th></tr></thead>
+          <tbody>
+            @for (t of pg.contenido; track t.productoId; let i = $index) {
+              <tr>
+                <td class="muted tabular">{{ pg.pagina * pg.tamano + i + 1 }}</td>
+                <td><strong>{{ t.nombreComercial }}</strong><div class="text-xs muted">{{ t.presentacion }} · {{ t.sku }}</div></td>
+                <td class="text-sm">{{ t.categoria }}</td>
+                <td class="barra-col"><span class="mini-barra" [style.width.%]="(valorTop(t) / maxTop()) * 100"></span></td>
+                <td class="num">{{ t.unidades }}</td>
+                <td class="num">{{ t.total | moneda }}</td>
+                <td class="num">{{ t.margen | moneda }}</td>
+              </tr>
+            } @empty { <tr><td colspan="7" class="muted">Sin ventas en el período.</td></tr> }
+          </tbody>
+          <tfoot><tr><th colspan="4">Total del período ({{ pg.total }} productos)</th><th class="num">{{ pg.totales['unidades'] }}</th>
+            <th class="num">{{ pg.totales['total'] | moneda }}</th><th class="num">{{ pg.totales['margen'] | moneda }}</th></tr></tfoot>
+        </table>
+      </div>
+      <app-paginador [pagina]="pg.pagina" [tamano]="pg.tamano" [total]="pg.total" (cambiar)="pagTop.set($event)" />
+    } @else if (top().cargando) { <div class="card-body"><span class="skeleton" style="height: 200px"></span></div> }
+  </section>
+
+  <!-- Listado de ventas (paginado) -->
+  <section class="card">
+    <div class="card-header"><h3>Listado de ventas</h3><span class="text-xs muted">Todas las ventas del filtro, incluidas anuladas</span></div>
+    @if (ventas().error; as e) { <div class="alert alert-danger mx">{{ e }}</div> }
+    @if (ventas().pagina; as pg) {
+      <div class="table-wrap" [class.cargando]="ventas().cargando">
+        <table class="table">
+          <thead><tr><th>Fecha</th><th>Suc.</th><th>Número</th><th>Cajero</th><th>Pago</th><th class="num">Art.</th><th class="num">Total</th><th class="num">Devuelto</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (v of pg.contenido; track v.id) {
+              <tr [class.anulada]="v.estado === 'ANULADA'">
+                <td class="tabular">{{ v.creadoEn | date: 'dd/MM HH:mm' }}</td><td>{{ v.sucursal }}</td><td class="tabular">{{ v.numero }}</td>
+                <td>{{ v.cajero }}</td><td class="text-xs">{{ v.metodos }}</td><td class="num">{{ v.articulos }}</td>
+                <td class="num">{{ v.total | moneda }}</td><td class="num">{{ v.devuelto > 0 ? (v.devuelto | moneda) : '—' }}</td>
+                <td>
+                  @if (v.estado === 'ANULADA') { <span class="badge badge-danger">Anulada</span> }
+                  @else if (v.devuelto > 0) { <span class="badge badge-warning">Con devolución</span> }
+                  @else { <span class="badge badge-success">Completada</span> }
+                </td>
+              </tr>
+            } @empty { <tr><td colspan="9" class="muted">Sin ventas en el período.</td></tr> }
+          </tbody>
+          <tfoot><tr><th colspan="5">Total completadas ({{ pg.total }} ventas, {{ pg.totales['anuladas'] }} anuladas)</th>
+            <th class="num">{{ pg.totales['articulos'] }}</th><th class="num">{{ pg.totales['total'] | moneda }}</th>
+            <th class="num">{{ pg.totales['devuelto'] | moneda }}</th><th class="num">Neto {{ pg.totales['neto'] | moneda }}</th></tr></tfoot>
+        </table>
+      </div>
+      <app-paginador [pagina]="pg.pagina" [tamano]="pg.tamano" [total]="pg.total" (cambiar)="pagVentas.set($event)" />
+    } @else if (ventas().cargando) { <div class="card-body"><span class="skeleton" style="height: 200px"></span></div> }
+  </section>
+
+  <div class="dos">
+    <!-- Cajeros (paginado) -->
+    <section class="card">
+      <div class="card-header"><h3>Ventas por cajero</h3></div>
+      @if (cajeros().pagina; as pg) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Cajero</th><th>Suc.</th><th class="num">Ventas</th><th class="num">Anul.</th><th class="num">Total</th></tr></thead>
+            <tbody>
+              @for (c of pg.contenido; track c.cajero + c.sucursal) {
+                <tr><td>{{ c.cajero }}</td><td>{{ c.sucursal }}</td><td class="num">{{ c.ventas }}</td><td class="num">{{ c.anuladas }}</td><td class="num">{{ c.total | moneda }}</td></tr>
+              } @empty { <tr><td colspan="5" class="muted">Sin ventas.</td></tr> }
+            </tbody>
+            <tfoot><tr><th colspan="2">Total</th><th class="num">{{ pg.totales['ventas'] }}</th><th class="num">{{ pg.totales['anuladas'] }}</th><th class="num">{{ pg.totales['total'] | moneda }}</th></tr></tfoot>
+          </table>
+        </div>
+        <app-paginador [pagina]="pg.pagina" [tamano]="pg.tamano" [total]="pg.total" (cambiar)="pagCajeros.set($event)" />
+      } @else if (cajeros().error; as e) { <div class="alert alert-danger mx">{{ e }}</div> }
+    </section>
+
+    <!-- Inventario valorizado -->
+    <section class="card">
+      <div class="card-header"><h3>Inventario valorizado</h3><span class="text-xs muted">Existencias actuales</span></div>
+      @if (datos(); as d) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Sucursal</th><th class="num">Unidades</th><th class="num">A costo</th><th class="num">A precio venta</th><th class="num">Por vencer (≤90 d)</th></tr></thead>
+            <tbody>
+              @for (s of d.inventario.filas; track s.sucursalId) {
+                <tr>
+                  <td><strong>{{ s.codigo }}</strong> {{ s.nombre }}</td>
+                  <td class="num">{{ s.unidades }}</td>
+                  <td class="num">{{ s.valorCosto | moneda }}</td>
+                  <td class="num">{{ s.valorVenta | moneda }}</td>
+                  <td class="num">
+                    @if (s.unidadesPorVencer > 0) {
+                      <span class="badge badge-warning"><app-icon name="calendar-clock" [size]="12" />{{ s.valorPorVencer | moneda }}</span>
+                    } @else { — }
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot><tr><th>Total</th><th class="num">{{ d.inventario.totales['unidades'] }}</th><th class="num">{{ d.inventario.totales['valorCosto'] | moneda }}</th>
+              <th class="num">{{ d.inventario.totales['valorVenta'] | moneda }}</th><th class="num">{{ d.inventario.totales['valorPorVencer'] | moneda }}</th></tr></tfoot>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+
+  <!-- Cortes de caja (paginado) -->
+  <section class="card">
+    <div class="card-header">
+      <h3>Cortes de caja</h3>
+      <label class="check no-print"><input type="checkbox" [checked]="soloDiferencias()" (change)="soloDiferencias.set($any($event.target).checked); pagCortes.set(0)" /> Solo con diferencia</label>
+    </div>
+    @if (cortes().pagina; as pg) {
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Cierre</th><th>Suc.</th><th>Caja</th><th>Cajero</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+          <tbody>
+            @for (c of pg.contenido; track c.turnoId) {
+              <tr [title]="c.observaciones ?? ''">
+                <td class="tabular">{{ c.cerradoEn | date: 'dd/MM HH:mm' }}</td><td>{{ c.sucursal }}</td><td>{{ c.caja }}</td><td>{{ c.cajero }}</td>
+                <td class="num">{{ c.efectivoEsperado | moneda }}</td><td class="num">{{ c.efectivoDeclarado | moneda }}</td>
+                <td class="num">
+                  @if (c.diferencia === 0) { <span class="badge badge-success">Cuadra</span> }
+                  @else {
+                    <span class="badge" [class.badge-danger]="c.diferencia < 0" [class.badge-warning]="c.diferencia > 0">
+                      {{ c.diferencia < 0 ? 'Faltante' : 'Sobrante' }} {{ c.diferencia | moneda }}
+                    </span>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7"><span class="badge badge-success"><app-icon name="circle-check" [size]="12" />Sin cortes {{ soloDiferencias() ? 'con diferencia' : '' }} en el período</span></td></tr>
+            }
+          </tbody>
+          <tfoot><tr><th colspan="4">Total ({{ pg.total }} cortes) · faltantes {{ pg.totales['faltantes'] | moneda }} · sobrantes {{ pg.totales['sobrantes'] | moneda }}</th>
+            <th class="num">{{ pg.totales['efectivoEsperado'] | moneda }}</th><th class="num">{{ pg.totales['efectivoDeclarado'] | moneda }}</th>
+            <th class="num">{{ pg.totales['diferencia'] | moneda }}</th></tr></tfoot>
+        </table>
+      </div>
+      <app-paginador [pagina]="pg.pagina" [tamano]="pg.tamano" [total]="pg.total" (cambiar)="pagCortes.set($event)" />
+    } @else if (cortes().error; as e) { <div class="alert alert-danger mx">{{ e }}</div> }
+  </section>
+
+  <p class="nota-impresion text-xs muted">Las tablas paginadas imprimen la página visible; sus totales corresponden a todo el período. Para el detalle completo use «Exportar CSV».</p>
 </div>
