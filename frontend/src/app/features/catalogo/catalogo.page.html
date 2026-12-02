@@ -1,0 +1,163 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Catálogo e inventario</h1>
+      <p class="subtitle">Existencias de <strong>{{ ctx.activa()?.nombre }}</strong> y del resto de la cadena</p>
+    </div>
+    @if (esAdmin()) {
+      <button class="btn btn-primary" type="button" (click)="formAbierto.set({ id: null })">
+        <app-icon name="plus" /> Nuevo producto
+      </button>
+    }
+  </header>
+
+  <!-- Alertas de la sucursal activa (actúan como filtros) -->
+  <section class="alertas" aria-label="Alertas de inventario">
+    @let ra = resumenAlertas();
+    <button type="button" class="alerta-chip" [class.activa]="alerta() === 'AGOTADO'" (click)="filtrarAlerta('AGOTADO')">
+      <span class="punto rojo"></span> Agotados <strong class="num">{{ ra?.agotados ?? '—' }}</strong>
+    </button>
+    <button type="button" class="alerta-chip" [class.activa]="alerta() === 'STOCK_BAJO'" (click)="filtrarAlerta('STOCK_BAJO')">
+      <span class="punto ambar"></span> Stock bajo <strong class="num">{{ ra?.stockBajo ?? '—' }}</strong>
+    </button>
+    <button type="button" class="alerta-chip" [class.activa]="alerta() === 'POR_VENCER'" (click)="filtrarAlerta('POR_VENCER')">
+      <app-icon name="calendar-clock" [size]="16" /> Vencen en ≤ {{ ra?.diasUmbral ?? 90 }} días
+      <strong class="num">{{ ra?.porVencer ?? '—' }}</strong>
+    </button>
+    <button type="button" class="alerta-chip" [class.activa]="alerta() === 'VENCIDO'" (click)="filtrarAlerta('VENCIDO')">
+      <app-icon name="triangle-alert" [size]="16" /> Lotes vencidos <strong class="num">{{ ra?.vencidos ?? '—' }}</strong>
+    </button>
+  </section>
+
+  <section class="card">
+    <div class="filtros">
+      <div class="buscador">
+        <app-icon name="search" />
+        <label class="visually-hidden" for="buscador">Buscar productos</label>
+        <input #buscador id="buscador" class="input input-lg" type="search" autocomplete="off" autofocus
+               placeholder="Nombre comercial, principio activo, presentación, código de barras o SKU"
+               [ngModel]="q()" (ngModelChange)="buscar($event)" />
+        <kbd>/</kbd>
+      </div>
+      <div class="field categoria">
+        <label class="visually-hidden" for="categoria">Categoría</label>
+        <select id="categoria" class="select input-lg" (change)="cambiarCategoria($any($event.target).value)">
+          <option value="">Todas las categorías</option>
+          @for (c of categorias(); track c.id) {
+            <option [value]="c.id">{{ c.nombre }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <p class="ayuda text-xs muted">
+      <kbd>↑</kbd> <kbd>↓</kbd> navegar · <kbd>Enter</kbd> ver detalle · <kbd>Esc</kbd> limpiar ·
+      <kbd>PgUp</kbd> <kbd>PgDn</kbd> página
+    </p>
+
+    @switch (resultado().estado) {
+      @case ('error') {
+        <app-estado-vista tipo="error" titulo="No se pudo cargar el catálogo" icono="wifi-off"
+                          [mensaje]="$any(resultado()).mensaje" (reintentar)="refrescar()" />
+      }
+      @default {
+        @if (resultado().estado === 'listo' && filas().length === 0) {
+          <app-estado-vista titulo="Sin resultados"
+                            mensaje="No hay productos que coincidan. Pruebe con el principio activo o el código de barras." />
+        } @else {
+          <div class="table-wrap">
+            <table class="table" aria-live="polite">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Presentación</th>
+                  <th>Código</th>
+                  <th class="num">Precio</th>
+                  <th class="num">Aquí</th>
+                  <th class="num">Otras suc.</th>
+                  <th>Próx. vencimiento</th>
+                  <th>Alertas</th>
+                </tr>
+              </thead>
+              <tbody>
+                @if (resultado().estado === 'cargando') {
+                  @for (s of skeletons; track $index) {
+                    <tr>
+                      <td><span class="skeleton" style="height: 16px; width: 70%"></span>
+                        <span class="skeleton" style="height: 12px; width: 50%; margin-top: 6px"></span></td>
+                      <td><span class="skeleton" style="height: 14px; width: 80%"></span></td>
+                      <td><span class="skeleton" style="height: 14px; width: 60%"></span></td>
+                      <td><span class="skeleton" style="height: 14px; width: 50px; margin-left: auto"></span></td>
+                      <td><span class="skeleton" style="height: 22px; width: 40px; margin-left: auto"></span></td>
+                      <td><span class="skeleton" style="height: 14px; width: 30px; margin-left: auto"></span></td>
+                      <td><span class="skeleton" style="height: 14px; width: 80px"></span></td>
+                      <td><span class="skeleton" style="height: 20px; width: 70px"></span></td>
+                    </tr>
+                  }
+                } @else {
+                  @for (p of filas(); track p.id; let i = $index) {
+                    <tr [class.selected]="i === seleccion()" (click)="abrir(p, i)" class="fila">
+                      <td>
+                        <div class="nombre">
+                          <strong>{{ p.nombreComercial }}</strong>
+                          @if (p.requiereReceta) {
+                            <span class="badge badge-info" title="Requiere receta médica"><app-icon name="file-text" [size]="12" />Rx</span>
+                          }
+                          @if (p.controlado) {
+                            <span class="badge badge-danger" title="Medicamento controlado">Controlado</span>
+                          }
+                        </div>
+                        <div class="text-xs muted">
+                          {{ p.principioActivo }} · {{ p.concentracion }} · {{ p.formaFarmaceutica }}
+                        </div>
+                      </td>
+                      <td class="text-sm">{{ p.presentacion }}</td>
+                      <td class="text-xs tabular">
+                        <div>{{ p.sku }}</div>
+                        <div class="muted">{{ p.codigoBarras }}</div>
+                      </td>
+                      <td class="num"><strong>{{ p.precioVenta | moneda }}</strong></td>
+                      <td class="num"><app-stock-badge [cantidad]="p.stockLocal" [minimo]="p.stockMinimo" /></td>
+                      <td class="num muted">{{ p.stockOtrasSucursales }}</td>
+                      <td class="text-sm tabular">{{ p.proximoVencimiento | fechaCorta }}</td>
+                      <td>
+                        <div class="badges">
+                          @for (a of p.alertas; track a) {
+                            <span class="badge" [class]="claseAlerta[a]">{{ etiquetaAlerta[a] }}</span>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <footer class="paginacion">
+            <span class="text-sm muted">{{ total() }} productos</span>
+            <div class="controles">
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="pagina() === 0" (click)="irPagina(-1)">
+                Anterior
+              </button>
+              <span class="text-sm tabular">{{ pagina() + 1 }} / {{ totalPaginas() }}</span>
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="pagina() + 1 >= totalPaginas()"
+                      (click)="irPagina(1)">
+                Siguiente
+              </button>
+            </div>
+          </footer>
+        }
+      }
+    }
+  </section>
+</div>
+
+@if (detalleId(); as id) {
+  <app-producto-detalle [productoId]="id" (cerrar)="detalleId.set(null)" (editar)="formAbierto.set({ id })"
+                        (cambioStock)="refrescar()" />
+}
+
+@if (formAbierto(); as f) {
+  <app-producto-form-dialog [productoId]="f.id" (cerrar)="formAbierto.set(null)" (guardado)="alGuardarProducto()" />
+}

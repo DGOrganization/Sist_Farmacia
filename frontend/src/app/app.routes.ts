@@ -20,6 +20,11 @@ export const routes: Routes = [
         title: 'Inicio · Farmacia POS',
         loadComponent: () => import('./features/inicio/inicio.page').then((m) => m.InicioPage),
       },
+      {
+        path: 'catalogo',
+        title: 'Catálogo · Farmacia POS',
+        loadComponent: () => import('./features/catalogo/catalogo.page').then((m) => m.CatalogoPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

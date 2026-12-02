@@ -1,0 +1,151 @@
+<div class="dialog-backdrop drawer-backdrop" (click)="cerrar.emit()"></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="detalle-titulo">
+  <header class="drawer-header">
+    <h2 id="detalle-titulo">Detalle del producto</h2>
+    <button type="button" class="btn btn-ghost btn-icon" (click)="cerrar.emit()" aria-label="Cerrar">
+      <app-icon name="x" />
+    </button>
+  </header>
+
+  @switch (vista().estado) {
+    @case ('cargando') {
+      <div class="drawer-body">
+        <span class="skeleton" style="height: 28px; width: 70%"></span>
+        <span class="skeleton" style="height: 16px; width: 50%"></span>
+        <span class="skeleton" style="height: 120px"></span>
+        <span class="skeleton" style="height: 160px"></span>
+      </div>
+    }
+    @case ('error') {
+      <app-estado-vista tipo="error" titulo="No se pudo cargar el producto" [mensaje]="$any(vista()).mensaje"
+                        (reintentar)="reintentar()" />
+    }
+    @case ('listo') {
+      @if (detalle(); as d) {
+      @let p = d.producto;
+      <div class="drawer-body">
+        <section class="ficha">
+          <div class="titulo">
+            <h3>{{ p.nombreComercial }}</h3>
+            <span class="precio num">{{ p.precioVenta | moneda }}</span>
+          </div>
+          <p class="muted">{{ p.principioActivo }} · {{ p.concentracion }}</p>
+          <div class="badges">
+            @if (p.requiereReceta) { <span class="badge badge-info">Requiere receta</span> }
+            @if (p.controlado) { <span class="badge badge-danger">Controlado</span> }
+            @for (a of p.alertas; track a) {
+              <span class="badge" [class]="claseAlerta[a]">{{ etiquetaAlerta[a] }}</span>
+            }
+          </div>
+          <dl class="datos">
+            <div><dt>Forma</dt><dd>{{ p.formaFarmaceutica }}</dd></div>
+            <div><dt>Presentación</dt><dd>{{ p.presentacion }}</dd></div>
+            <div><dt>Laboratorio</dt><dd>{{ p.laboratorio ?? '—' }}</dd></div>
+            <div><dt>Categoría</dt><dd>{{ p.categoria ?? '—' }}</dd></div>
+            <div><dt>SKU</dt><dd class="tabular">{{ p.sku }}</dd></div>
+            <div><dt>Código de barras</dt><dd class="tabular">{{ p.codigoBarras ?? '—' }}</dd></div>
+            <div><dt>Ubicación</dt><dd>{{ d.ubicacion ?? '—' }}</dd></div>
+            <div><dt>IVA incluido</dt><dd class="tabular">{{ p.impuestoPct }} %</dd></div>
+            @if (d.costoReferencia !== undefined && d.costoReferencia !== null) {
+              <div><dt>Costo ref.</dt><dd class="tabular">{{ d.costoReferencia | moneda }}</dd></div>
+            }
+          </dl>
+          @if (esAdmin()) {
+            <button type="button" class="btn btn-secondary btn-sm" (click)="editar.emit()">Editar producto</button>
+          }
+        </section>
+
+        <section>
+          <h4>Existencias por sucursal</h4>
+          <ul class="existencias">
+            @for (e of d.existencias; track e.sucursalId) {
+              <li [class.activa]="e.esActiva">
+                <span class="suc"><strong>{{ e.codigo }}</strong> {{ e.nombre }}
+                  @if (e.esActiva) { <span class="badge badge-primary">Activa</span> }
+                </span>
+                <span class="barra" aria-hidden="true">
+                  <span [style.width.%]="(e.existencia / maxExistencia()) * 100"></span>
+                </span>
+                <span class="num cantidad">{{ e.existencia }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section>
+          <div class="seccion-titulo">
+            <h4>Lotes en esta sucursal <span class="muted text-sm">(salida FEFO)</span></h4>
+            <app-stock-badge [cantidad]="p.stockLocal" [minimo]="p.stockMinimo" />
+          </div>
+          @if (d.lotes.length === 0) {
+            <p class="muted text-sm">Sin lotes con existencia.</p>
+          } @else {
+            <table class="table">
+              <thead>
+                <tr><th>Lote</th><th>Vence</th><th class="num">Cant.</th>
+                  @if (d.costoReferencia !== undefined && d.costoReferencia !== null) { <th class="num">Costo</th> }
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of d.lotes; track l.id) {
+                  <tr>
+                    <td class="tabular">{{ l.numeroLote }}</td>
+                    <td>
+                      <span class="tabular">{{ l.fechaVencimiento | fechaCorta }}</span>
+                      <span [class]="claseVencimiento(l.diasParaVencer)">
+                        {{ l.diasParaVencer < 0 ? 'Vencido' : l.diasParaVencer + ' d' }}
+                      </span>
+                    </td>
+                    <td class="num">{{ l.cantidad }}</td>
+                    @if (l.costoUnitario !== undefined && l.costoUnitario !== null) {
+                      <td class="num">{{ l.costoUnitario | moneda }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+
+          @if (puedeIngresar()) {
+            @if (!mostrarIngreso()) {
+              <button type="button" class="btn btn-secondary btn-sm" (click)="mostrarIngreso.set(true)">
+                <app-icon name="package-check" [size]="16" /> Ingresar lote (recepción)
+              </button>
+            } @else {
+              <form class="ingreso card" [formGroup]="ingreso" (ngSubmit)="guardarLote()">
+                @if (errorIngreso(); as e) {
+                  <div class="alert alert-danger">{{ e }}</div>
+                }
+                <div class="grid2">
+                  <div class="field">
+                    <label for="lote-num">Número de lote</label>
+                    <input id="lote-num" class="input" formControlName="numeroLote" />
+                  </div>
+                  <div class="field">
+                    <label for="lote-venc">Vencimiento</label>
+                    <input id="lote-venc" class="input" type="date" formControlName="fechaVencimiento" />
+                  </div>
+                  <div class="field">
+                    <label for="lote-cant">Cantidad</label>
+                    <input id="lote-cant" class="input num" type="number" min="1" formControlName="cantidad" />
+                  </div>
+                  <div class="field">
+                    <label for="lote-costo">Costo unitario</label>
+                    <input id="lote-costo" class="input num" type="number" min="0" step="0.01" formControlName="costoUnitario" />
+                  </div>
+                </div>
+                <div class="acciones">
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="mostrarIngreso.set(false)">Cancelar</button>
+                  <button type="submit" class="btn btn-primary btn-sm" [disabled]="guardando()">
+                    {{ guardando() ? 'Guardando…' : 'Registrar ingreso' }}
+                  </button>
+                </div>
+              </form>
+            }
+          }
+        </section>
+      </div>
+      }
+    }
+  }
+</aside>
