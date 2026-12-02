@@ -2,35 +2,39 @@ package com.farmacia.pos.reporte;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.util.List;
 
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.farmacia.pos.config.AppProperties;
-import com.farmacia.pos.reporte.ReporteService.Alcance;
-import com.farmacia.pos.reporte.ReporteService.CajeroTotal;
-import com.farmacia.pos.reporte.ReporteService.CorteCaja;
-import com.farmacia.pos.reporte.ReporteService.Filtro;
-import com.farmacia.pos.reporte.ReporteService.InventarioValorizado;
-import com.farmacia.pos.reporte.ReporteService.MetodoPagoTotal;
-import com.farmacia.pos.reporte.ReporteService.ProductoTop;
-import com.farmacia.pos.reporte.ReporteService.ResumenComparado;
-import com.farmacia.pos.reporte.ReporteService.SucursalTotal;
-import com.farmacia.pos.reporte.ReporteService.VentaDiaria;
+import com.farmacia.pos.reporte.ReporteDtos.CajeroTotal;
+import com.farmacia.pos.reporte.ReporteDtos.CategoriaTotal;
+import com.farmacia.pos.reporte.ReporteDtos.CorteCaja;
+import com.farmacia.pos.reporte.ReporteDtos.Filtro;
+import com.farmacia.pos.reporte.ReporteDtos.FiltroParams;
+import com.farmacia.pos.reporte.ReporteDtos.FranjaHoraria;
+import com.farmacia.pos.reporte.ReporteDtos.InventarioValorizado;
+import com.farmacia.pos.reporte.ReporteDtos.MetodoPagoTotal;
+import com.farmacia.pos.reporte.ReporteDtos.PaginaReporte;
+import com.farmacia.pos.reporte.ReporteDtos.ProductoTop;
+import com.farmacia.pos.reporte.ReporteDtos.ResumenComparado;
+import com.farmacia.pos.reporte.ReporteDtos.SucursalTotal;
+import com.farmacia.pos.reporte.ReporteDtos.TablaReporte;
+import com.farmacia.pos.reporte.ReporteDtos.VentaDiaria;
+import com.farmacia.pos.reporte.ReporteDtos.VentaListado;
 import com.farmacia.pos.seguridad.ContextoSucursal;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Reportes de control de ventas. Parámetros comunes: desde, hasta (por defecto los últimos 30 días)
- * y alcance=SUCURSAL|CADENA (CADENA solo ADMIN).
+ * Reportes de control de ventas. Filtro común por query string:
+ * {@code desde}, {@code hasta} (por defecto últimos 30 días), {@code alcance=CADENA} (todas, solo ADMIN)
+ * o {@code sucursalId} (una sucursal a la que el usuario tenga acceso; por defecto la activa).
+ * Las tablas largas aceptan {@code pagina} y {@code tamano} y devuelven totales del filtro completo.
  */
 @RestController
 @RequestMapping("/api/reportes")
@@ -38,93 +42,85 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ReporteController {
 
     private final ReporteService reportes;
-    private final AppProperties props;
 
-    public ReporteController(ReporteService reportes, AppProperties props) {
+    public ReporteController(ReporteService reportes) {
         this.reportes = reportes;
-        this.props = props;
-    }
-
-    private Filtro filtro(LocalDate desde, LocalDate hasta, Alcance alcance) {
-        LocalDate h = hasta != null ? hasta : LocalDate.now(props.zona());
-        LocalDate d = desde != null ? desde : h.minusDays(29);
-        return new Filtro(d, h, alcance != null ? alcance : Alcance.SUCURSAL);
     }
 
     @GetMapping("/resumen")
-    public ResumenComparado resumen(ContextoSucursal ctx,
-                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                    @RequestParam(required = false) Alcance alcance) {
-        return reportes.resumen(ctx, filtro(desde, hasta, alcance));
+    public ResumenComparado resumen(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.resumen(ctx, f);
     }
 
     @GetMapping("/ventas-diarias")
-    public List<VentaDiaria> ventasDiarias(ContextoSucursal ctx,
-                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                           @RequestParam(required = false) Alcance alcance) {
-        return reportes.ventasDiarias(ctx, filtro(desde, hasta, alcance));
+    public TablaReporte<VentaDiaria> ventasDiarias(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.ventasDiarias(ctx, f);
+    }
+
+    @GetMapping("/franjas-horarias")
+    public TablaReporte<FranjaHoraria> franjasHorarias(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.franjasHorarias(ctx, f);
     }
 
     @GetMapping("/metodos-pago")
-    public List<MetodoPagoTotal> metodosPago(ContextoSucursal ctx,
-                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                             @RequestParam(required = false) Alcance alcance) {
-        return reportes.metodosPago(ctx, filtro(desde, hasta, alcance));
+    public TablaReporte<MetodoPagoTotal> metodosPago(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.metodosPago(ctx, f);
     }
 
-    @GetMapping("/top-productos")
-    public List<ProductoTop> topProductos(ContextoSucursal ctx,
-                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                          @RequestParam(required = false) Alcance alcance,
-                                          @RequestParam(defaultValue = "TOTAL") String orden,
-                                          @RequestParam(defaultValue = "10") int limite) {
-        return reportes.topProductos(ctx, filtro(desde, hasta, alcance), orden, limite);
+    @GetMapping("/categorias")
+    public TablaReporte<CategoriaTotal> categorias(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.categorias(ctx, f);
     }
 
     @GetMapping("/por-sucursal")
     @PreAuthorize("hasRole('ADMIN')")
-    public List<SucursalTotal> porSucursal(ContextoSucursal ctx,
-                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-        return reportes.porSucursal(ctx, filtro(desde, hasta, Alcance.CADENA));
-    }
-
-    @GetMapping("/por-cajero")
-    public List<CajeroTotal> porCajero(ContextoSucursal ctx,
-                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                       @RequestParam(required = false) Alcance alcance) {
-        return reportes.porCajero(ctx, filtro(desde, hasta, alcance));
+    public TablaReporte<SucursalTotal> porSucursal(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.porSucursal(ctx, f);
     }
 
     @GetMapping("/inventario-valorizado")
-    public List<InventarioValorizado> inventario(ContextoSucursal ctx, @RequestParam(required = false) Alcance alcance) {
-        return reportes.inventarioValorizado(ctx, alcance != null ? alcance : Alcance.SUCURSAL);
+    public TablaReporte<InventarioValorizado> inventario(ContextoSucursal ctx, @ModelAttribute FiltroParams f) {
+        return reportes.inventarioValorizado(ctx, f);
+    }
+
+    @GetMapping("/top-productos")
+    public PaginaReporte<ProductoTop> topProductos(ContextoSucursal ctx, @ModelAttribute FiltroParams f,
+                                                   @RequestParam(defaultValue = "TOTAL") String orden,
+                                                   @RequestParam(defaultValue = "0") int pagina,
+                                                   @RequestParam(defaultValue = "10") int tamano) {
+        return reportes.topProductos(ctx, f, orden, pagina, tamano);
+    }
+
+    @GetMapping("/por-cajero")
+    public PaginaReporte<CajeroTotal> porCajero(ContextoSucursal ctx, @ModelAttribute FiltroParams f,
+                                                @RequestParam(defaultValue = "0") int pagina,
+                                                @RequestParam(defaultValue = "20") int tamano) {
+        return reportes.porCajero(ctx, f, pagina, tamano);
     }
 
     @GetMapping("/cortes")
-    public List<CorteCaja> cortes(ContextoSucursal ctx,
-                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                                  @RequestParam(required = false) Alcance alcance) {
-        return reportes.cortes(ctx, filtro(desde, hasta, alcance));
+    public PaginaReporte<CorteCaja> cortes(ContextoSucursal ctx, @ModelAttribute FiltroParams f,
+                                           @RequestParam(defaultValue = "false") boolean soloDiferencias,
+                                           @RequestParam(defaultValue = "0") int pagina,
+                                           @RequestParam(defaultValue = "20") int tamano) {
+        return reportes.cortes(ctx, f, soloDiferencias, pagina, tamano);
+    }
+
+    @GetMapping("/ventas")
+    public PaginaReporte<VentaListado> ventas(ContextoSucursal ctx, @ModelAttribute FiltroParams f,
+                                              @RequestParam(defaultValue = "0") int pagina,
+                                              @RequestParam(defaultValue = "25") int tamano) {
+        return reportes.ventas(ctx, f, pagina, tamano);
     }
 
     @GetMapping("/ventas.csv")
-    public void exportar(ContextoSucursal ctx,
-                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-                         @RequestParam(required = false) Alcance alcance,
-                         HttpServletResponse response) throws IOException {
-        Filtro f = filtro(desde, hasta, alcance);
+    public void exportar(ContextoSucursal ctx, @ModelAttribute FiltroParams f, HttpServletResponse response)
+            throws IOException {
+        Filtro r = reportes.resolver(ctx, f);
         response.setContentType("text/csv");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                "attachment; filename=\"ventas_" + f.desde() + "_" + f.hasta() + ".csv\"");
+                "attachment; filename=\"ventas_" + r.desde() + "_" + r.hasta() + ".csv\"");
         reportes.exportarCsv(ctx, f, response.getWriter());
     }
 }

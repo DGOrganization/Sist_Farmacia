@@ -22,7 +22,7 @@ createdb -O farmacia farmacia_test   # para las pruebas
 # 2. Backend (perfil dev: aplica migraciones + datos demo)
 cd backend
 mvn spring-boot:run                  # http://localhost:8080
-mvn test                             # 28 pruebas de integración contra PostgreSQL real
+mvn test                             # 35 pruebas de integración contra PostgreSQL real
 
 # 3. Frontend
 cd frontend

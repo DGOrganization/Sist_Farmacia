@@ -239,10 +239,23 @@ textarea.input { height: auto; min-height: 80px; padding: var(--sp-2) var(--sp-3
   .page { padding: var(--sp-4); }
 }
 
-// ---------- Impresión de comprobantes ----------
+// ---------- Impresión ----------
+// Por defecto se imprime solo el comprobante (.ticket: ventas, cortes de caja).
+// Con body.imprimir-reporte se imprime la página completa sin navegación ni controles.
 @media print {
-  body * { visibility: hidden !important; }
-  .ticket, .ticket * { visibility: visible !important; }
-  .ticket { position: absolute; left: 0; top: 0; width: 80mm !important; max-width: none !important; box-shadow: none; }
-  .dialog-backdrop { background: none !important; }
+  body:not(.imprimir-reporte) * { visibility: hidden !important; }
+  body:not(.imprimir-reporte) .ticket,
+  body:not(.imprimir-reporte) .ticket * { visibility: visible !important; }
+  body:not(.imprimir-reporte) .ticket { position: absolute; left: 0; top: 0; width: 80mm !important; max-width: none !important; box-shadow: none; }
+  body:not(.imprimir-reporte) .dialog-backdrop { background: none !important; }
+
+  body.imprimir-reporte { background: #fff; }
+  body.imprimir-reporte .sidebar,
+  body.imprimir-reporte .topbar,
+  body.imprimir-reporte .no-print { display: none !important; }
+  body.imprimir-reporte .shell { display: block; }
+  body.imprimir-reporte .page { padding: 0; max-width: none; }
+  body.imprimir-reporte .card { box-shadow: none; break-inside: avoid; }
+  body.imprimir-reporte .table-wrap { max-height: none !important; overflow: visible !important; }
+  body.imprimir-reporte .kpi-grid { grid-template-columns: repeat(5, 1fr); }
 }
