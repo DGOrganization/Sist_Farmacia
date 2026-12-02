@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.farmacia.pos.config.AppProperties;
 import com.farmacia.pos.seguridad.ContextoSucursal;
 import com.farmacia.pos.venta.VentaDtos.AnularVentaRequest;
+import com.farmacia.pos.venta.VentaDtos.DevolucionRequest;
+import com.farmacia.pos.venta.VentaDtos.ParametrosVenta;
 import com.farmacia.pos.venta.VentaDtos.RegistrarVentaRequest;
 import com.farmacia.pos.venta.VentaDtos.Venta;
 import com.farmacia.pos.venta.VentaDtos.VentaResumen;
@@ -28,11 +30,29 @@ import jakarta.validation.Valid;
 public class VentaController {
 
     private final VentaService ventas;
+    private final DevolucionService devoluciones;
     private final AppProperties props;
 
-    public VentaController(VentaService ventas, AppProperties props) {
+    public VentaController(VentaService ventas, DevolucionService devoluciones, AppProperties props) {
         this.ventas = ventas;
+        this.devoluciones = devoluciones;
         this.props = props;
+    }
+
+    /** Parámetros de negocio que el POS necesita conocer (descuento máximo, plazo de devolución). */
+    @GetMapping("/parametros")
+    public ParametrosVenta parametros() {
+        return devoluciones.parametros();
+    }
+
+    /**
+     * Devolución parcial o total (ADMIN/ENCARGADO). El producto apto vuelve a su lote; el no apto queda
+     * como merma. Reembolso en efectivo: egreso automático en el turno abierto de quien devuelve.
+     */
+    @PostMapping("/{id}/devoluciones")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Venta devolver(ContextoSucursal ctx, @PathVariable long id, @Valid @RequestBody DevolucionRequest req) {
+        return devoluciones.devolver(ctx, id, req);
     }
 
     /** Registra una venta de forma atómica. Reintentos con la misma claveIdempotencia devuelven la misma venta. */

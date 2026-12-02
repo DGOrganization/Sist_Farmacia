@@ -60,7 +60,7 @@ public final class VentaDtos {
 
     public record LineaVenta(long productoId, String sku, String nombreComercial, String presentacion,
                              int cantidad, BigDecimal precioUnitario, BigDecimal descuento, BigDecimal impuesto,
-                             BigDecimal total, String numeroReceta, List<LoteVendido> lotes) {
+                             BigDecimal total, String numeroReceta, List<LoteVendido> lotes, int cantidadDevuelta) {
     }
 
     public record PagoRegistrado(MetodoPago metodo, BigDecimal monto, BigDecimal montoRecibido, BigDecimal cambio,
@@ -71,11 +71,37 @@ public final class VentaDtos {
                         String sucursal, long turnoId, String caja, String cajero, String clienteNombre,
                         String clienteDocumento, BigDecimal subtotal, BigDecimal impuesto, BigDecimal descuento,
                         BigDecimal total, BigDecimal cambio, OffsetDateTime creadoEn, String motivoAnulacion,
-                        OffsetDateTime anuladaEn, List<LineaVenta> lineas, List<PagoRegistrado> pagos) {
+                        OffsetDateTime anuladaEn, List<LineaVenta> lineas, List<PagoRegistrado> pagos,
+                        BigDecimal totalDevuelto, List<DevolucionRegistrada> devoluciones) {
+    }
+
+    // ---------- Devoluciones ----------
+    /** reintegrar=true: el producto está apto y vuelve a su lote; false: merma (no reingresa). */
+    public record ItemDevolucion(@NotNull Long productoId, @NotNull @Min(1) @Max(9999) Integer cantidad,
+                                 boolean reintegrar) {
+    }
+
+    public record DevolucionRequest(
+            @NotBlank @Size(min = 5, max = 250) String motivo,
+            @NotNull MetodoPago metodoReembolso,
+            @Size(max = 60) String referencia,
+            @NotEmpty @Size(max = 60) List<@Valid ItemDevolucion> items) {
+    }
+
+    public record LineaDevuelta(long productoId, String nombreComercial, int cantidad, BigDecimal total,
+                                boolean reintegrado) {
+    }
+
+    public record DevolucionRegistrada(long id, String numero, OffsetDateTime creadoEn, String usuario, String motivo,
+                                       MetodoPago metodoReembolso, String referencia, BigDecimal total,
+                                       BigDecimal impuesto, List<LineaDevuelta> lineas) {
+    }
+
+    public record ParametrosVenta(BigDecimal descuentoMaxPct, int diasDevolucion) {
     }
 
     public record VentaResumen(long id, String numero, TipoDocumento tipoDocumento, String estado, String cajero,
                                String clienteNombre, BigDecimal total, int articulos, String metodos,
-                               OffsetDateTime creadoEn) {
+                               OffsetDateTime creadoEn, BigDecimal totalDevuelto) {
     }
 }
