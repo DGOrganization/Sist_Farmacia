@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: farmacia-pos-api
+  profiles:
+    default: dev
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/farmacia}
+    username: ${DB_USER:farmacia}
+    password: ${DB_PASSWORD:farmacia}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:15}
+  flyway:
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: ${APP_TIMEZONE:America/El_Salvador}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  zona-horaria: ${APP_TIMEZONE:America/El_Salvador}
+  seguridad:
+    # En producción DEBE definirse JWT_SECRET (>= 32 bytes, aleatorio).
+    jwt-secret: ${JWT_SECRET:dev-solo-local-cambiar-esta-clave-secreta-de-32+bytes}
+    jwt-expiracion-minutos: ${JWT_EXP_MIN:720}
+    cors-origenes: ${CORS_ORIGINS:http://localhost:4200}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  flyway:
+    locations: classpath:db/migration

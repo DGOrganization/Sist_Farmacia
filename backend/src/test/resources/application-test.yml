@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/farmacia_test}
+    username: ${DB_USER:farmacia}
+    password: ${DB_PASSWORD:farmacia}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+    clean-disabled: false
