@@ -1,0 +1,147 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Caja</h1>
+      <p class="subtitle">Turno, movimientos de efectivo y cortes en {{ ctx.activa()?.nombre }}</p>
+    </div>
+    <button class="btn btn-secondary" type="button" (click)="refrescar()"><app-icon name="refresh-cw" /> Actualizar</button>
+  </header>
+
+  @switch (vista().estado) {
+    @case ('cargando') { <span class="skeleton" style="height: 320px"></span> }
+    @case ('error') {
+      <app-estado-vista tipo="error" titulo="No se pudo cargar la caja" [mensaje]="$any(vista()).mensaje" (reintentar)="refrescar()" />
+    }
+    @case ('listo') {
+      @if (resumen(); as r) {
+        <section class="estado-turno card card-body">
+          <div>
+            <span class="badge badge-success">Turno abierto</span>
+            <h2>{{ r.turno.caja }} · {{ r.turno.cajero }}</h2>
+            <p class="muted text-sm">Desde {{ r.turno.abiertoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ r.ventas }} ventas · {{ r.ventasAnuladas }} anuladas</p>
+          </div>
+          <div class="acciones">
+            <button class="btn btn-secondary" type="button" (click)="corteVisible.set(r)"><app-icon name="file-text" /> Corte X</button>
+            <button class="btn btn-primary" type="button" (click)="cierreDe.set(r)"><app-icon name="lock" /> Cerrar turno</button>
+          </div>
+        </section>
+
+        <section class="kpi-grid">
+          <div class="card kpi"><div class="kpi-label">Fondo inicial</div><div class="kpi-value">{{ r.turno.montoApertura | moneda }}</div></div>
+          <div class="card kpi"><div class="kpi-label">Ventas en efectivo</div><div class="kpi-value">{{ r.ventasEfectivo | moneda }}</div></div>
+          <div class="card kpi"><div class="kpi-label">Tarjeta</div><div class="kpi-value">{{ r.ventasTarjeta | moneda }}</div></div>
+          <div class="card kpi"><div class="kpi-label">Transferencia</div><div class="kpi-value">{{ r.ventasTransferencia | moneda }}</div></div>
+          <div class="card kpi"><div class="kpi-label">Ingresos / egresos</div>
+            <div class="kpi-value">{{ r.ingresos - r.egresos | moneda }}</div>
+            <div class="kpi-foot">+{{ r.ingresos | moneda }} · −{{ r.egresos | moneda }}</div></div>
+          <div class="card kpi destacado"><div class="kpi-label">Efectivo esperado en gaveta</div><div class="kpi-value">{{ r.efectivoEsperado | moneda }}</div>
+            <div class="kpi-foot">Total vendido {{ r.totalVendido | moneda }}</div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header"><h3>Movimientos de efectivo</h3></div>
+          <form class="mov-form" (ngSubmit)="registrarMovimiento()">
+            <div class="field">
+              <label for="tipoMov">Tipo</label>
+              <select id="tipoMov" name="tipoMov" class="select" [(ngModel)]="tipoMov">
+                <option value="EGRESO">Egreso (retiro, pago menor)</option>
+                <option value="INGRESO">Ingreso (cambio adicional)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="montoMov">Monto</label>
+              <input id="montoMov" name="montoMov" class="input num" type="number" min="0.01" step="0.01" [(ngModel)]="montoMov" />
+            </div>
+            <div class="field motivo">
+              <label for="motivoMov">Motivo</label>
+              <input id="motivoMov" name="motivoMov" class="input" maxlength="250" [(ngModel)]="motivoMov" />
+            </div>
+            <button class="btn btn-primary" type="submit" [disabled]="guardandoMov()">Registrar</button>
+          </form>
+          @if (errorMov(); as e) { <div class="alert alert-danger mx">{{ e }}</div> }
+          @if (r.movimientos.length) {
+            <table class="table">
+              <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Usuario</th><th class="num">Monto</th></tr></thead>
+              <tbody>
+                @for (m of r.movimientos; track m.id) {
+                  <tr>
+                    <td class="tabular">{{ m.creadoEn | date: 'HH:mm' }}</td>
+                    <td>
+                      <span class="badge" [class.badge-success]="m.tipo === 'INGRESO'" [class.badge-warning]="m.tipo === 'EGRESO'">
+                        <app-icon [name]="m.tipo === 'INGRESO' ? 'circle-arrow-down' : 'circle-arrow-up'" [size]="12" />{{ m.tipo === 'INGRESO' ? 'Ingreso' : 'Egreso' }}
+                      </span>
+                    </td>
+                    <td>{{ m.motivo }}</td>
+                    <td>{{ m.usuario }}</td>
+                    <td class="num">{{ m.monto | moneda }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="muted text-sm mx pb">Sin movimientos en este turno.</p>
+          }
+        </section>
+      } @else {
+        <app-apertura-turno (abierto)="refrescar()" />
+      }
+    }
+  }
+
+  <section class="card">
+    <div class="card-header"><h3>Turnos de hoy {{ esSupervisor() ? 'en la sucursal' : '(propios)' }}</h3></div>
+    @if (historial().length) {
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Caja</th><th>Cajero</th><th>Apertura</th><th>Cierre</th><th>Estado</th>
+            <th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th><th></th></tr></thead>
+          <tbody>
+            @for (t of historial(); track t.id) {
+              <tr>
+                <td>{{ t.caja }}</td>
+                <td>{{ t.cajero }}</td>
+                <td class="tabular">{{ t.abiertoEn | date: 'HH:mm' }}</td>
+                <td class="tabular">{{ t.cerradoEn ? (t.cerradoEn | date: 'HH:mm') : '—' }}</td>
+                <td><span class="badge" [class.badge-success]="t.estado === 'ABIERTO'">{{ t.estado === 'ABIERTO' ? 'Abierto' : 'Cerrado' }}</span></td>
+                <td class="num">{{ t.efectivoEsperado | moneda }}</td>
+                <td class="num">{{ t.efectivoDeclarado | moneda }}</td>
+                <td class="num">
+                  @if (t.diferencia !== undefined && t.diferencia !== null) {
+                    <span class="badge" [class.badge-success]="t.diferencia === 0" [class.badge-danger]="t.diferencia < 0"
+                          [class.badge-warning]="t.diferencia > 0">{{ t.diferencia | moneda }}</span>
+                  } @else { — }
+                </td>
+                <td><button class="btn btn-ghost btn-sm" type="button" (click)="verCorte(t.id)">Ver corte</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="muted text-sm mx pb">No hay turnos registrados hoy.</p>
+    }
+  </section>
+</div>
+
+@if (cierreDe(); as r) {
+  <app-cierre-dialog [resumen]="r" (cerrar)="cierreDe.set(null)" (cerrado)="alCerrar($event)" />
+}
+
+@if (corteVisible(); as r) {
+  <div class="dialog-backdrop" (click)="corteVisible.set(null)">
+    <div class="dialog corte" role="dialog" aria-modal="true" aria-label="Corte de caja" (click)="$event.stopPropagation()"
+         (keydown.escape)="corteVisible.set(null)">
+      <div class="card-header">
+        <h2>{{ r.turno.estado === 'CERRADO' ? 'Corte Z' : 'Corte X' }}</h2>
+        <button type="button" class="btn btn-ghost btn-icon" (click)="corteVisible.set(null)" aria-label="Cerrar"><app-icon name="x" /></button>
+      </div>
+      <div class="card-body fondo"><app-corte-ticket [resumen]="r" /></div>
+      <div class="dialog-footer">
+        @if (r.turno.estado === 'ABIERTO' && (esSupervisor() || r.turno.usuarioId === auth.usuario()?.id)) {
+          <button type="button" class="btn btn-secondary" (click)="cerrarTurnoDe(r)"><app-icon name="lock" /> Cerrar este turno</button>
+        }
+        <button type="button" class="btn btn-primary" (click)="imprimir()"><app-icon name="printer" /> Imprimir</button>
+      </div>
+    </div>
+  </div>
+}

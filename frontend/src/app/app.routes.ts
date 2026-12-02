@@ -31,6 +31,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/ventas/ventas.page').then((m) => m.VentasPage),
       },
       {
+        path: 'caja',
+        title: 'Caja · Farmacia POS',
+        loadComponent: () => import('./features/caja/caja.page').then((m) => m.CajaPage),
+      },
+      {
+        path: 'transferencias',
+        title: 'Transferencias · Farmacia POS',
+        loadComponent: () => import('./features/transferencias/transferencias.page').then((m) => m.TransferenciasPage),
+      },
+      {
         path: 'catalogo',
         title: 'Catálogo · Farmacia POS',
         loadComponent: () => import('./features/catalogo/catalogo.page').then((m) => m.CatalogoPage),
