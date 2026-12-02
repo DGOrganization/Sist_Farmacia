@@ -1,0 +1,90 @@
+<div class="dialog-backdrop" (click)="!enviando() && cerrar.emit()">
+  <form class="dialog cobro" role="dialog" aria-modal="true" aria-labelledby="cobro-titulo" (ngSubmit)="confirmar()"
+        (click)="$event.stopPropagation()" (keydown.escape)="!enviando() && cerrar.emit()">
+    <div class="card-header">
+      <h2 id="cobro-titulo">Cobrar</h2>
+      <button type="button" class="btn btn-ghost btn-icon" (click)="cerrar.emit()" [disabled]="enviando()" aria-label="Cerrar">
+        <app-icon name="x" />
+      </button>
+    </div>
+
+    <div class="card-body cuerpo">
+      <div class="total-grande">
+        <span class="muted">Total a pagar</span>
+        <strong class="num">{{ total() | moneda }}</strong>
+      </div>
+
+      @if (error(); as e) { <div class="alert alert-danger" role="alert"><app-icon name="circle-alert" />{{ e }}</div> }
+
+      <div class="pago">
+        <label for="efectivo"><app-icon name="banknote" /> Efectivo recibido</label>
+        <input #efectivoInput id="efectivo" name="efectivo" class="input input-lg num" type="number" min="0" step="0.01"
+               [ngModel]="efectivo()" (ngModelChange)="efectivo.set($event)" />
+        <div class="rapidos">
+          @for (s of sugerencias(); track s) {
+            <button type="button" class="btn btn-secondary btn-sm" (click)="efectivo.set(s)">{{ s | moneda }}</button>
+          }
+        </div>
+      </div>
+
+      <div class="pago doble">
+        <div>
+          <label for="tarjeta"><app-icon name="credit-card" /> Tarjeta</label>
+          <div class="con-boton">
+            <input id="tarjeta" name="tarjeta" class="input num" type="number" min="0" step="0.01"
+                   [ngModel]="tarjeta()" (ngModelChange)="tarjeta.set($event)" />
+            <button type="button" class="btn btn-ghost btn-sm" (click)="completarCon('TARJETA')">Resto</button>
+          </div>
+          <input name="refTarjeta" class="input ref" placeholder="N.º autorización / voucher" [(ngModel)]="refTarjeta" />
+        </div>
+        <div>
+          <label for="transferencia"><app-icon name="landmark" /> Transferencia</label>
+          <div class="con-boton">
+            <input id="transferencia" name="transferencia" class="input num" type="number" min="0" step="0.01"
+                   [ngModel]="transferencia()" (ngModelChange)="transferencia.set($event)" />
+            <button type="button" class="btn btn-ghost btn-sm" (click)="completarCon('TRANSFERENCIA')">Resto</button>
+          </div>
+          <input name="refTransferencia" class="input ref" placeholder="Referencia" [(ngModel)]="refTransferencia" />
+        </div>
+      </div>
+
+      <details class="cliente">
+        <summary>Documento y cliente</summary>
+        <div class="doble">
+          <div class="field">
+            <label for="tipoDoc">Tipo de documento</label>
+            <select id="tipoDoc" name="tipoDoc" class="select" [(ngModel)]="tipoDocumento">
+              <option value="TICKET">Ticket</option>
+              <option value="FACTURA">Factura consumidor final</option>
+              <option value="CREDITO_FISCAL">Crédito fiscal</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cliDoc">NRC / NIT / DUI</label>
+            <input id="cliDoc" name="cliDoc" class="input" [(ngModel)]="clienteDocumento" />
+          </div>
+          <div class="field span2">
+            <label for="cliNombre">Nombre del cliente</label>
+            <input id="cliNombre" name="cliNombre" class="input" [(ngModel)]="clienteNombre" />
+          </div>
+        </div>
+      </details>
+
+      @let c = calculo();
+      <div class="resultado" [class.ok]="c.completo">
+        @if (c.restante > 0) {
+          <span>Falta</span><strong class="num">{{ c.restante | moneda }}</strong>
+        } @else {
+          <span>Cambio</span><strong class="num">{{ c.cambio | moneda }}</strong>
+        }
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-ghost" (click)="cerrar.emit()" [disabled]="enviando()">Cancelar <kbd>Esc</kbd></button>
+      <button type="submit" class="btn btn-primary btn-lg" [disabled]="enviando() || !c.completo">
+        <app-icon name="check" /> {{ enviando() ? 'Registrando…' : 'Confirmar venta' }} <kbd>Enter</kbd>
+      </button>
+    </div>
+  </form>
+</div>

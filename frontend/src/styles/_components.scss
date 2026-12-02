@@ -238,3 +238,11 @@ textarea.input { height: auto; min-height: 80px; padding: var(--sp-2) var(--sp-3
 @media (max-width: 720px) {
   .page { padding: var(--sp-4); }
 }
+
+// ---------- Impresión de comprobantes ----------
+@media print {
+  body * { visibility: hidden !important; }
+  .ticket, .ticket * { visibility: visible !important; }
+  .ticket { position: absolute; left: 0; top: 0; width: 80mm !important; max-width: none !important; box-shadow: none; }
+  .dialog-backdrop { background: none !important; }
+}

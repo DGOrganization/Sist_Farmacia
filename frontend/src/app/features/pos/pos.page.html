@@ -1,0 +1,159 @@
+@switch (turno().estado) {
+  @case ('cargando') {
+    <div class="page"><span class="skeleton" style="height: 420px"></span></div>
+  }
+  @case ('error') {
+    <div class="page">
+      <app-estado-vista tipo="error" titulo="No se pudo verificar el turno de caja" [mensaje]="$any(turno()).mensaje"
+                        (reintentar)="turnoAbiertoOk()" icono="wifi-off" />
+    </div>
+  }
+  @default {
+    @if (turnoAbierto(); as t) {
+      <div class="pos">
+        <!-- Columna izquierda: búsqueda -->
+        <section class="izq">
+          <header class="cabecera">
+            <div>
+              <h1>Punto de venta</h1>
+              <p class="muted text-sm">{{ t.caja }} · turno abierto {{ t.abiertoEn | date: 'HH:mm' }} · {{ t.cajero }}</p>
+            </div>
+            <div class="atajos text-xs muted">
+              <span><kbd>F2</kbd> buscar</span><span><kbd>F4</kbd> cobrar</span><span><kbd>F8</kbd> vaciar</span>
+              <span><kbd>+</kbd><kbd>−</kbd> cantidad</span><span><kbd>Supr</kbd> quitar</span>
+            </div>
+          </header>
+
+          <div class="buscador">
+            <app-icon name="scan-barcode" [size]="22" />
+            <label class="visually-hidden" for="pos-buscar">Escanear o buscar producto</label>
+            <input #buscador id="pos-buscar" class="input input-lg" autocomplete="off" autofocus
+                   placeholder="Escanee el código de barras o escriba nombre / principio activo"
+                   [ngModel]="q()" (ngModelChange)="q.set($event); resultadoSel.set(0)" (keydown.enter)="confirmarBusqueda()" />
+          </div>
+
+          @if (aviso(); as a) {
+            <div class="alert" [class.alert-danger]="a.tipo === 'error'" [class.alert-success]="a.tipo === 'ok'" role="status">
+              <app-icon [name]="a.tipo === 'error' ? 'circle-alert' : 'info'" />{{ a.texto }}
+            </div>
+          }
+
+          <div class="card resultados">
+            @switch (busqueda().estado) {
+              @case ('inactivo') {
+                <app-estado-vista icono="scan-barcode" titulo="Listo para escanear"
+                                  mensaje="Use el lector o escriba al menos 2 letras. Enter agrega el producto resaltado." />
+              }
+              @case ('cargando') {
+                @for (s of [1, 2, 3, 4]; track s) {
+                  <div class="res-skel"><span class="skeleton" style="height: 18px; width: 60%"></span>
+                    <span class="skeleton" style="height: 12px; width: 40%"></span></div>
+                }
+              }
+              @case ('error') {
+                <app-estado-vista tipo="error" titulo="Error al buscar" [mensaje]="$any(busqueda()).mensaje" (reintentar)="q.set(q() + '')" />
+              }
+              @case ('listo') {
+                @for (p of resultados(); track p.id; let i = $index) {
+                  <button type="button" class="resultado" [class.sel]="i === resultadoSel()" (click)="agregar(p)"
+                          (mouseenter)="resultadoSel.set(i)" [disabled]="p.stockLocal <= 0">
+                    <div class="info">
+                      <strong>{{ p.nombreComercial }}
+                        @if (p.requiereReceta) { <span class="badge badge-info">Rx</span> }
+                        @if (p.controlado) { <span class="badge badge-danger">Controlado</span> }
+                      </strong>
+                      <span class="text-xs muted">{{ p.principioActivo }} · {{ p.concentracion }} · {{ p.presentacion }}</span>
+                      @if (p.stockLocal <= 0 && p.stockOtrasSucursales > 0) {
+                        <span class="text-xs aviso-otra">Disponible en otras sucursales: {{ p.stockOtrasSucursales }} u.</span>
+                      }
+                    </div>
+                    <app-stock-badge [cantidad]="p.stockLocal" [minimo]="p.stockMinimo" />
+                    <strong class="num precio">{{ p.precioVenta | moneda }}</strong>
+                  </button>
+                } @empty {
+                  <app-estado-vista titulo="Sin coincidencias" mensaje="Verifique el código o busque por principio activo." />
+                }
+              }
+            }
+          </div>
+        </section>
+
+        <!-- Columna derecha: carrito -->
+        <aside class="carrito card" aria-label="Carrito">
+          <div class="card-header">
+            <h2><app-icon name="shopping-cart" /> Venta actual</h2>
+            <span class="badge badge-primary num">{{ carrito.totales().articulos }} art.</span>
+          </div>
+          <div class="lineas">
+            @for (l of carrito.calculadas(); track l.producto.id; let i = $index) {
+              <div class="linea" [class.sel]="i === carrito.seleccion()" (click)="carrito.seleccion.set(i)">
+                <div class="l-top">
+                  <div class="l-nombre">
+                    <strong>{{ l.producto.nombreComercial }}</strong>
+                    <span class="text-xs muted">{{ l.producto.presentacion }} · {{ l.producto.precioVenta | moneda }} c/u</span>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="carrito.quitar(i); $event.stopPropagation()"
+                          [attr.aria-label]="'Quitar ' + l.producto.nombreComercial"><app-icon name="trash-2" [size]="16" /></button>
+                </div>
+                <div class="l-bottom">
+                  <div class="stepper">
+                    <button type="button" class="btn btn-secondary btn-icon btn-sm" (click)="cambiarCantidad(i, l.cantidad - 1)" aria-label="Menos">
+                      <app-icon name="minus" [size]="14" /></button>
+                    <input class="input num" type="number" min="1" [ngModel]="l.cantidad" (change)="cambiarCantidad(i, $any($event.target).value)"
+                           [attr.aria-label]="'Cantidad de ' + l.producto.nombreComercial" />
+                    <button type="button" class="btn btn-secondary btn-icon btn-sm" (click)="cambiarCantidad(i, l.cantidad + 1)" aria-label="Más">
+                      <app-icon name="plus" [size]="14" /></button>
+                  </div>
+                  <strong class="num">{{ l.montos.total / 100 | moneda }}</strong>
+                </div>
+                @if (l.producto.requiereReceta) {
+                  <input class="input receta" [class.invalid]="!l.numeroReceta.trim()" placeholder="N.º de receta médica (obligatorio)"
+                         [ngModel]="l.numeroReceta" (ngModelChange)="carrito.actualizar(i, { numeroReceta: $event })" />
+                }
+              </div>
+            } @empty {
+              <app-estado-vista icono="shopping-cart" titulo="Carrito vacío" mensaje="Escanee un producto para comenzar." />
+            }
+          </div>
+
+          @let tot = carrito.totales();
+          <dl class="totales">
+            <div><dt>Subtotal (sin IVA)</dt><dd class="num">{{ tot.subtotal | moneda }}</dd></div>
+            <div><dt>IVA incluido</dt><dd class="num">{{ tot.impuesto | moneda }}</dd></div>
+            @if (tot.descuento > 0) { <div><dt>Descuentos</dt><dd class="num">−{{ tot.descuento | moneda }}</dd></div> }
+            <div class="total"><dt>Total</dt><dd class="num">{{ tot.total | moneda }}</dd></div>
+          </dl>
+          <div class="acciones">
+            <button type="button" class="btn btn-secondary" (click)="vaciar()" [disabled]="carrito.vacio()">Vaciar <kbd>F8</kbd></button>
+            <button type="button" class="btn btn-primary btn-lg" (click)="abrirCobro()" [disabled]="!puedeCobrar()">
+              <app-icon name="wallet" /> Cobrar <kbd>F4</kbd>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      @if (cobrando()) {
+        <app-cobro-dialog [total]="carrito.totales().total" [items]="itemsVenta()"
+                          (cerrar)="cobrando.set(false)" (completado)="ventaCompletada($event)" />
+      }
+
+      @if (ultimaVenta(); as v) {
+        <div class="dialog-backdrop" (click)="cerrarTicket()">
+          <div class="dialog ticket-dialog" role="dialog" aria-modal="true" aria-label="Comprobante" (click)="$event.stopPropagation()">
+            <div class="card-header">
+              <h2 class="exito"><app-icon name="circle-check" /> Venta registrada</h2>
+              @if (v.cambio > 0) { <span class="badge badge-success cambio">Cambio {{ v.cambio | moneda }}</span> }
+            </div>
+            <div class="card-body"><app-ticket [venta]="v" /></div>
+            <div class="dialog-footer">
+              <button type="button" class="btn btn-secondary" (click)="imprimir()"><app-icon name="printer" /> Imprimir</button>
+              <button type="button" class="btn btn-primary" (click)="cerrarTicket()">Nueva venta <kbd>Enter</kbd></button>
+            </div>
+          </div>
+        </div>
+      }
+    } @else {
+      <app-apertura-turno (abierto)="turnoAbiertoOk()" />
+    }
+  }
+}

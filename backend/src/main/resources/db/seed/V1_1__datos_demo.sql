@@ -93,7 +93,8 @@ FROM (VALUES
     ('MED-0032','7401001000325','Naproxeno Sódico','Naproxeno','550 mg','Tableta','Caja x 10 tabletas','Analgésicos y antipiréticos','Ancalmo',3.70,1.4500,false,false,10)
 ) AS p(sku, barras, nombre, activo, conc, forma, pres, categoria, lab, precio, costo, receta, controlado, minimo)
 JOIN categorias c ON c.nombre = p.categoria
-JOIN laboratorios l ON l.nombre = p.lab;
+JOIN laboratorios l ON l.nombre = p.lab
+ORDER BY p.sku;
 
 -- Lotes demo: 1 a 3 lotes por producto y sucursal, con cantidades y vencimientos
 -- deterministas (algunos por vencer, algunos con stock bajo, algunos agotados).
