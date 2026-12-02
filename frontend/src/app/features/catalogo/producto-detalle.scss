@@ -1,0 +1,71 @@
+.drawer-backdrop { z-index: 45; }
+.drawer {
+  position: fixed;
+  z-index: 46;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  animation: entrar 180ms ease-out;
+}
+@keyframes entrar { from { transform: translateX(24px); opacity: 0; } }
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border);
+}
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-5);
+}
+h4 { font: 600 var(--fs-md) var(--font-display); margin: 0 0 var(--sp-3); }
+.ficha { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
+.titulo { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; align-items: baseline; }
+.precio { font: 700 var(--fs-xl) var(--font-display); color: var(--primary); }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.datos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2) var(--sp-4);
+  width: 100%;
+  margin: var(--sp-2) 0;
+  dt { font-size: var(--fs-xs); color: var(--text-muted); }
+  dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; }
+}
+.existencias {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  li {
+    display: grid;
+    grid-template-columns: 1fr 120px 48px;
+    align-items: center;
+    gap: var(--sp-3);
+    font-size: var(--fs-sm);
+  }
+  .suc { display: flex; gap: var(--sp-2); align-items: center; }
+  .barra { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden;
+    span { display: block; height: 100%; background: var(--border-strong); border-radius: 4px; } }
+  li.activa .barra span { background: var(--primary); }
+  .cantidad { font-weight: 600; }
+}
+.seccion-titulo { display: flex; justify-content: space-between; align-items: center; }
+td .badge { margin-left: var(--sp-2); }
+.ingreso { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); margin-top: var(--sp-3); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.acciones { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+table { margin-bottom: var(--sp-3); }
