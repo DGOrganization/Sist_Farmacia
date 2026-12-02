@@ -18,6 +18,7 @@ import { ProductoResumen } from '../../core/models/catalogo.models';
 import { Venta } from '../../core/models/venta.models';
 import { CajaService } from '../../core/services/caja.service';
 import { CatalogoService } from '../../core/services/catalogo.service';
+import { VentaService } from '../../core/services/venta.service';
 import { SucursalContextService } from '../../core/services/sucursal-context.service';
 import { MonedaPipe } from '../../shared/pipes/moneda.pipe';
 import { EstadoVista } from '../../shared/ui/estado-vista';
@@ -50,6 +51,17 @@ export class PosPage {
   private readonly cajas = inject(CajaService);
   protected readonly ctx = inject(SucursalContextService);
   protected readonly carrito = inject(CarritoStore);
+  private readonly ventasApi = inject(VentaService);
+
+  /** Descuento máximo por línea definido en el servidor (app.ventas.descuento-max-pct). */
+  protected readonly descuentoMax = toSignal(
+    this.ventasApi.parametros$.pipe(
+      map((p) => Number(p.descuentoMaxPct)),
+      catchError(() => of(0)),
+    ),
+    { initialValue: 0 },
+  );
+  protected readonly descuentoEditando = signal<number | null>(null);
 
   private readonly buscador = viewChild<ElementRef<HTMLInputElement>>('buscador');
 
@@ -147,6 +159,13 @@ export class PosPage {
   cambiarCantidad(i: number, valor: number): void {
     const err = this.carrito.cambiarCantidad(i, Math.floor(Number(valor) || 0));
     if (err) this.mostrarAviso('error', err);
+  }
+
+  fijarDescuento(i: number, valor: number): void {
+    const max = this.descuentoMax();
+    const pct = Math.min(Math.max(0, Math.round((Number(valor) || 0) * 100) / 100), max);
+    if ((Number(valor) || 0) > max) this.mostrarAviso('error', `El descuento máximo permitido es ${max} %.`);
+    this.carrito.actualizar(i, { descuentoPct: pct });
   }
 
   abrirCobro(): void {

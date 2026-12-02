@@ -1,8 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { RegistrarVentaRequest, Venta, VentaResumen } from '../models/venta.models';
+import { DevolucionRequest, ParametrosVenta, RegistrarVentaRequest, Venta, VentaResumen } from '../models/venta.models';
 
 @Injectable({ providedIn: 'root' })
 export class VentaService {
@@ -22,6 +22,15 @@ export class VentaService {
     if (filtro.fecha) params = params.set('fecha', filtro.fecha);
     if (filtro.turnoId) params = params.set('turnoId', filtro.turnoId);
     return this.http.get<VentaResumen[]>(this.api, { params });
+  }
+
+  /** Descuento máximo y plazo de devolución (se consultan una vez por sesión). */
+  readonly parametros$: Observable<ParametrosVenta> = this.http
+    .get<ParametrosVenta>(`${this.api}/parametros`)
+    .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+
+  devolver(id: number, req: DevolucionRequest): Observable<Venta> {
+    return this.http.post<Venta>(`${this.api}/${id}/devoluciones`, req);
   }
 
   anular(id: number, motivo: string): Observable<Venta> {

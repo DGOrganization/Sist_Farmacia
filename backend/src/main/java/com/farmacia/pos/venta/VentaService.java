@@ -20,7 +20,9 @@ import com.farmacia.pos.auditoria.AuditoriaService;
 import com.farmacia.pos.common.Dinero;
 import com.farmacia.pos.common.NegocioException;
 import com.farmacia.pos.seguridad.ContextoSucursal;
+import com.farmacia.pos.venta.VentaDtos.DevolucionRegistrada;
 import com.farmacia.pos.venta.VentaDtos.ItemVenta;
+import com.farmacia.pos.venta.VentaDtos.LineaDevuelta;
 import com.farmacia.pos.venta.VentaDtos.LineaVenta;
 import com.farmacia.pos.venta.VentaDtos.LoteVendido;
 import com.farmacia.pos.venta.VentaDtos.MetodoPago;
@@ -338,6 +340,12 @@ public class VentaService {
             throw NegocioException.conflicto("TURNO_CERRADO",
                     "No se puede anular una venta de un turno ya cerrado (registre una devolución).");
         }
+        boolean conDevoluciones = jdbc.sql("SELECT EXISTS (SELECT 1 FROM devoluciones WHERE venta_id = :id)")
+                .param("id", ventaId).query(Boolean.class).single();
+        if (conDevoluciones) {
+            throw NegocioException.conflicto("VENTA_CON_DEVOLUCIONES",
+                    "La venta tiene devoluciones registradas; devuelva el resto en lugar de anularla.");
+        }
 
         // Bloquea inventario en orden y devuelve unidades a sus lotes de origen.
         List<long[]> detalle = jdbc.sql("""
@@ -408,6 +416,14 @@ public class VentaService {
                 WHERE d.venta_id = :id ORDER BY d.id""")
                 .param("id", ventaId).query(Fila.class).list();
 
+        Map<Long, Integer> devueltoPorProducto = new LinkedHashMap<>();
+        jdbc.sql("""
+                SELECT dd.producto_id, SUM(dd.cantidad) FROM detalle_devolucion dd
+                JOIN devoluciones dv ON dv.id = dd.devolucion_id
+                WHERE dv.venta_id = :id GROUP BY dd.producto_id""")
+                .param("id", ventaId)
+                .query((rs, n) -> devueltoPorProducto.put(rs.getLong(1), rs.getInt(2))).list();
+
         // Agrupa filas por producto (una línea de ticket puede provenir de varios lotes).
         Map<Long, List<Fila>> porProducto = filas.stream()
                 .collect(Collectors.groupingBy(Fila::productoId, LinkedHashMap::new, Collectors.toList()));
@@ -419,8 +435,13 @@ public class VentaService {
                     fs.stream().map(Fila::impuesto).reduce(BigDecimal.ZERO, BigDecimal::add),
                     fs.stream().map(Fila::total).reduce(BigDecimal.ZERO, BigDecimal::add),
                     f0.numeroReceta(),
-                    fs.stream().map(f -> new LoteVendido(f.numeroLote(), f.fechaVencimiento(), f.cantidad())).toList());
+                    fs.stream().map(f -> new LoteVendido(f.numeroLote(), f.fechaVencimiento(), f.cantidad())).toList(),
+                    devueltoPorProducto.getOrDefault(f0.productoId(), 0));
         }).toList();
+
+        List<DevolucionRegistrada> devoluciones = devoluciones(ventaId);
+        BigDecimal totalDevuelto = devoluciones.stream().map(DevolucionRegistrada::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<PagoRegistrado> pagos = jdbc.sql("""
                 SELECT metodo, monto, monto_recibido, cambio, referencia FROM pagos_venta WHERE venta_id = :id ORDER BY id""")
@@ -430,7 +451,39 @@ public class VentaService {
         return new Venta(c.id(), c.numero(), TipoDocumento.valueOf(c.tipoDocumento()), c.estado(), c.sucursalId(),
                 c.sucursal(), c.turnoId(), c.caja(), c.cajero(), c.clienteNombre(), c.clienteDocumento(), c.subtotal(),
                 c.impuesto(), c.descuento(), c.total(), cambio, c.creadoEn(), c.motivoAnulacion(), c.anuladaEn(),
-                lineas, pagos);
+                lineas, pagos, totalDevuelto, devoluciones);
+    }
+
+    /** Devoluciones de una venta, con sus líneas agrupadas por producto. */
+    List<DevolucionRegistrada> devoluciones(long ventaId) {
+        record Cab(long id, String numero, java.time.OffsetDateTime creadoEn, String usuario, String motivo,
+                   String metodoReembolso, String referencia, BigDecimal total, BigDecimal impuesto) {
+        }
+        List<Cab> cabs = jdbc.sql("""
+                SELECT d.id, d.numero, d.creado_en, u.nombre_completo AS usuario, d.motivo, d.metodo_reembolso,
+                       d.referencia, d.total, d.impuesto
+                FROM devoluciones d JOIN usuarios u ON u.id = d.usuario_id
+                WHERE d.venta_id = :id ORDER BY d.id""")
+                .param("id", ventaId).query(Cab.class).list();
+        if (cabs.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<LineaDevuelta>> lineas = new LinkedHashMap<>();
+        jdbc.sql("""
+                SELECT dd.devolucion_id, dd.producto_id, p.nombre_comercial, SUM(dd.cantidad), SUM(dd.total), dd.reintegrado
+                FROM detalle_devolucion dd JOIN devoluciones d ON d.id = dd.devolucion_id
+                JOIN productos p ON p.id = dd.producto_id
+                WHERE d.venta_id = :id
+                GROUP BY dd.devolucion_id, dd.producto_id, p.nombre_comercial, dd.reintegrado
+                ORDER BY dd.devolucion_id, p.nombre_comercial""")
+                .param("id", ventaId)
+                .query((rs, n) -> lineas.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
+                        .add(new LineaDevuelta(rs.getLong(2), rs.getString(3), rs.getInt(4), rs.getBigDecimal(5),
+                                rs.getBoolean(6))))
+                .list();
+        return cabs.stream().map(c -> new DevolucionRegistrada(c.id(), c.numero(), c.creadoEn(), c.usuario(), c.motivo(),
+                MetodoPago.valueOf(c.metodoReembolso()), c.referencia(), c.total(), c.impuesto(),
+                lineas.getOrDefault(c.id(), List.of()))).toList();
     }
 
     /** Ventas del día (zona de la app) en la sucursal activa; el cajero solo ve las suyas. */
@@ -440,7 +493,8 @@ public class VentaService {
                        v.total,
                        (SELECT COALESCE(SUM(d.cantidad), 0) FROM detalle_venta d WHERE d.venta_id = v.id) AS articulos,
                        (SELECT string_agg(DISTINCT pv.metodo, ', ') FROM pagos_venta pv WHERE pv.venta_id = v.id) AS metodos,
-                       v.creado_en
+                       v.creado_en,
+                       (SELECT COALESCE(SUM(dv.total), 0) FROM devoluciones dv WHERE dv.venta_id = v.id) AS total_devuelto
                 FROM ventas v JOIN usuarios u ON u.id = v.usuario_id
                 WHERE v.sucursal_id = :sid""");
         Map<String, Object> params = new LinkedHashMap<>();
