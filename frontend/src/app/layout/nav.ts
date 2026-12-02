@@ -18,4 +18,5 @@ export const NAV_ITEMS: ItemNav[] = [
   { ruta: '/caja', etiqueta: 'Caja y cortes', icono: 'wallet', roles: TODOS },
   { ruta: '/catalogo', etiqueta: 'Catálogo e inventario', icono: 'package-search', roles: TODOS },
   { ruta: '/transferencias', etiqueta: 'Transferencias', icono: 'arrow-left-right', roles: TODOS },
+  { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart-column', roles: ['ADMIN', 'ENCARGADO'] },
 ];

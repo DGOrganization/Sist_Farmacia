@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { autenticadoGuard, invitadoGuard } from './core/guards/auth.guard';
+import { autenticadoGuard, invitadoGuard, rolGuard } from './core/guards/auth.guard';
 import { Shell } from './layout/shell';
 
 export const routes: Routes = [
@@ -39,6 +39,12 @@ export const routes: Routes = [
         path: 'transferencias',
         title: 'Transferencias · Farmacia POS',
         loadComponent: () => import('./features/transferencias/transferencias.page').then((m) => m.TransferenciasPage),
+      },
+      {
+        path: 'reportes',
+        title: 'Reportes · Farmacia POS',
+        canActivate: [rolGuard('ADMIN', 'ENCARGADO')],
+        loadComponent: () => import('./features/reportes/reportes.page').then((m) => m.ReportesPage),
       },
       {
         path: 'catalogo',

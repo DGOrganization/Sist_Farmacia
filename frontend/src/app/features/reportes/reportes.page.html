@@ -1,0 +1,219 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Reportes de ventas</h1>
+      <p class="subtitle">{{ alcance() === 'CADENA' ? 'Toda la cadena' : ctx.activa()?.nombre }} · del {{ desde() }} al {{ hasta() }}</p>
+    </div>
+    <button class="btn btn-secondary" type="button" (click)="exportar()" [disabled]="descargando()">
+      <app-icon name="download" /> {{ descargando() ? 'Generando…' : 'Exportar CSV' }}
+    </button>
+  </header>
+
+  <!-- Filtros en una sola fila -->
+  <section class="filtros card">
+    <div class="presets" role="group" aria-label="Rango rápido">
+      <button type="button" [class.activo]="preset() === '7'" (click)="usarPreset('7')">7 días</button>
+      <button type="button" [class.activo]="preset() === '30'" (click)="usarPreset('30')">30 días</button>
+      <button type="button" [class.activo]="preset() === 'mes'" (click)="usarPreset('mes')">Este mes</button>
+    </div>
+    <div class="rango">
+      <label class="visually-hidden" for="r-desde">Desde</label>
+      <input id="r-desde" class="input" type="date" [ngModel]="desde()" (ngModelChange)="cambiarFecha('desde', $event)" />
+      <span class="muted">–</span>
+      <label class="visually-hidden" for="r-hasta">Hasta</label>
+      <input id="r-hasta" class="input" type="date" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" />
+    </div>
+    @if (esAdmin()) {
+      <div class="presets" role="group" aria-label="Alcance">
+        <button type="button" [class.activo]="alcance() === 'SUCURSAL'" (click)="alcance.set('SUCURSAL')"><app-icon name="store" [size]="16" /> Sucursal activa</button>
+        <button type="button" [class.activo]="alcance() === 'CADENA'" (click)="alcance.set('CADENA')"><app-icon name="building-2" [size]="16" /> Toda la cadena</button>
+      </div>
+    }
+  </section>
+
+  @switch (vista().estado) {
+    @case ('cargando') {
+      <div class="kpi-grid">
+        @for (s of [1, 2, 3, 4]; track s) { <div class="card kpi"><span class="skeleton" style="height: 14px; width: 50%"></span>
+          <span class="skeleton" style="height: 30px; width: 70%; margin-top: 8px"></span></div> }
+      </div>
+      <span class="skeleton" style="height: 300px"></span>
+    }
+    @case ('error') {
+      <app-estado-vista tipo="error" titulo="No se pudieron generar los reportes" [mensaje]="$any(vista()).mensaje" (reintentar)="refrescar()" />
+    }
+    @case ('listo') {
+      @if (datos(); as d) {
+        @let a = d.resumen.actual;
+        @let p = d.resumen.anterior;
+        <!-- KPI -->
+        <section class="kpi-grid" aria-label="Indicadores">
+          @for (k of [
+            { l: 'Ventas totales', v: (a.total | moneda), d: delta(a.total, p.total), bueno: true, f: a.ventas + ' tickets' },
+            { l: 'Ticket promedio', v: (a.ticketPromedio | moneda), d: delta(a.ticketPromedio, p.ticketPromedio), bueno: true, f: a.unidades + ' unidades' },
+            { l: 'Margen bruto', v: (a.margenBruto | moneda), d: delta(a.margenBruto, p.margenBruto), bueno: true, f: a.margenPct + ' % sobre venta neta' },
+            { l: 'Anulaciones', v: a.anuladas + '', d: delta(a.anuladas, p.anuladas), bueno: false, f: (a.totalAnulado | moneda) + ' anulado' }
+          ]; track k.l) {
+            <div class="card kpi">
+              <div class="kpi-label">{{ k.l }}</div>
+              <div class="kpi-value">{{ k.v }}</div>
+              <div class="kpi-foot">
+                @if (k.d !== null) {
+                  <span class="delta" [class.bien]="(k.d >= 0) === k.bueno && k.d !== 0" [class.mal]="(k.d >= 0) !== k.bueno && k.d !== 0">
+                    <app-icon [name]="k.d >= 0 ? 'trending-up' : 'chevron-down'" [size]="14" />{{ k.d > 0 ? '+' : '' }}{{ k.d }} %
+                  </span> vs. período anterior ·
+                }
+                {{ k.f }}
+              </div>
+            </div>
+          }
+        </section>
+
+        <!-- Ventas por día -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3>Ventas por día</h3>
+              <p class="text-xs muted">Total cobrado (IVA incluido), ventas completadas</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="verTablaDiaria.set(!verTablaDiaria())">
+              <app-icon [name]="verTablaDiaria() ? 'chart-column' : 'clipboard-list'" [size]="16" /> {{ verTablaDiaria() ? 'Ver gráfico' : 'Ver tabla' }}
+            </button>
+          </div>
+          <div class="card-body">
+            @if (verTablaDiaria()) {
+              <div class="table-wrap tabla-diaria">
+                <table class="table">
+                  <thead><tr><th>Fecha</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+                  <tbody>
+                    @for (x of d.diarias; track x.fecha) {
+                      <tr><td class="tabular">{{ x.fecha }}</td><td class="num">{{ x.ventas }}</td><td class="num">{{ x.total | moneda }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <app-grafico-columnas [datos]="puntosDiarios()" [formato]="formatoMoneda" [formatoEje]="formatoEje"
+                                    titulo="Ventas por día" />
+            }
+          </div>
+        </section>
+
+        <div class="dos">
+          <section class="card">
+            <div class="card-header"><h3>Métodos de pago</h3></div>
+            <div class="card-body">
+              @if (barrasMetodos().length) {
+                <app-barras-horizontales [datos]="barrasMetodos()" [formato]="formatoMoneda" titulo="Ventas por método de pago" />
+              } @else { <p class="muted text-sm">Sin pagos en el período.</p> }
+            </div>
+          </section>
+
+          @if (esAdmin()) {
+            <section class="card">
+              <div class="card-header"><h3>Comparativo por sucursal</h3></div>
+              <div class="card-body">
+                <app-barras-horizontales [datos]="barrasSucursales()" [formato]="formatoMoneda" titulo="Ventas por sucursal" />
+              </div>
+            </section>
+          } @else {
+            <section class="card">
+              <div class="card-header"><h3>Ventas por cajero</h3></div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Cajero</th><th class="num">Ventas</th><th class="num">Anul.</th><th class="num">Total</th></tr></thead>
+                  <tbody>
+                    @for (c of d.cajeros; track c.cajero + c.sucursal) {
+                      <tr><td>{{ c.cajero }}</td><td class="num">{{ c.ventas }}</td><td class="num">{{ c.anuladas }}</td><td class="num">{{ c.total | moneda }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+        </div>
+
+        <!-- Top productos -->
+        <section class="card">
+          <div class="card-header">
+            <h3>Productos más vendidos</h3>
+            <div class="presets pequeno" role="group" aria-label="Ordenar por">
+              <button type="button" [class.activo]="ordenTop() === 'TOTAL'" (click)="ordenTop.set('TOTAL')">Importe</button>
+              <button type="button" [class.activo]="ordenTop() === 'UNIDADES'" (click)="ordenTop.set('UNIDADES')">Unidades</button>
+              <button type="button" [class.activo]="ordenTop() === 'MARGEN'" (click)="ordenTop.set('MARGEN')">Margen</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>#</th><th>Producto</th><th class="barra-col"></th><th class="num">Unidades</th><th class="num">Importe</th><th class="num">Margen</th></tr></thead>
+              <tbody>
+                @for (t of d.top; track t.productoId; let i = $index) {
+                  <tr>
+                    <td class="muted tabular">{{ i + 1 }}</td>
+                    <td><strong>{{ t.nombreComercial }}</strong><div class="text-xs muted">{{ t.presentacion }} · {{ t.sku }}</div></td>
+                    <td class="barra-col"><span class="mini-barra" [style.width.%]="(valorTop(t) / maxTop()) * 100"></span></td>
+                    <td class="num">{{ t.unidades }}</td>
+                    <td class="num">{{ t.total | moneda }}</td>
+                    <td class="num">{{ t.margen | moneda }}</td>
+                  </tr>
+                } @empty { <tr><td colspan="6" class="muted">Sin ventas en el período.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="dos">
+          <section class="card">
+            <div class="card-header"><h3>Inventario valorizado</h3><span class="text-xs muted">Existencias actuales</span></div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Sucursal</th><th class="num">Unidades</th><th class="num">A costo</th><th class="num">A precio venta</th><th class="num">Por vencer (≤90 d)</th></tr></thead>
+                <tbody>
+                  @for (s of d.inventario; track s.sucursalId) {
+                    <tr>
+                      <td><strong>{{ s.codigo }}</strong> {{ s.nombre }}</td>
+                      <td class="num">{{ s.unidades }}</td>
+                      <td class="num">{{ s.valorCosto | moneda }}</td>
+                      <td class="num">{{ s.valorVenta | moneda }}</td>
+                      <td class="num">
+                        @if (s.unidadesPorVencer > 0) {
+                          <span class="badge badge-warning"><app-icon name="calendar-clock" [size]="12" />{{ s.valorPorVencer | moneda }}</span>
+                        } @else { — }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header"><h3>Cortes con diferencia</h3><span class="text-xs muted">{{ d.cortes.length }} cortes en el período</span></div>
+            <div class="table-wrap cortes">
+              <table class="table">
+                <thead><tr><th>Fecha</th><th>Suc.</th><th>Cajero</th><th class="num">Esperado</th><th class="num">Diferencia</th></tr></thead>
+                <tbody>
+                  @for (c of cortesConDiferencia(); track c.turnoId) {
+                    <tr [title]="c.observaciones ?? ''">
+                      <td class="tabular">{{ c.cerradoEn | date: 'dd/MM HH:mm' }}</td>
+                      <td>{{ c.sucursal }}</td>
+                      <td>{{ c.cajero }}</td>
+                      <td class="num">{{ c.efectivoEsperado | moneda }}</td>
+                      <td class="num">
+                        <span class="badge" [class.badge-danger]="c.diferencia < 0" [class.badge-warning]="c.diferencia > 0">
+                          {{ c.diferencia < 0 ? 'Faltante' : 'Sobrante' }} {{ c.diferencia | moneda }}
+                        </span>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5"><span class="badge badge-success"><app-icon name="circle-check" [size]="12" />Todos los cortes cuadran</span></td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      }
+    }
+  }
+</div>
