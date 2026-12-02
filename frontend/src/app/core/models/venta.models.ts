@@ -42,6 +42,7 @@ export interface LineaVenta {
   total: number;
   numeroReceta?: string;
   lotes: LoteVendido[];
+  cantidadDevuelta: number;
 }
 
 export interface PagoRegistrado {
@@ -74,6 +75,41 @@ export interface Venta {
   anuladaEn?: string;
   lineas: LineaVenta[];
   pagos: PagoRegistrado[];
+  totalDevuelto: number;
+  devoluciones: DevolucionRegistrada[];
+}
+
+export interface LineaDevuelta {
+  productoId: number;
+  nombreComercial: string;
+  cantidad: number;
+  total: number;
+  reintegrado: boolean;
+}
+
+export interface DevolucionRegistrada {
+  id: number;
+  numero: string;
+  creadoEn: string;
+  usuario: string;
+  motivo: string;
+  metodoReembolso: MetodoPago;
+  referencia?: string;
+  total: number;
+  impuesto: number;
+  lineas: LineaDevuelta[];
+}
+
+export interface DevolucionRequest {
+  motivo: string;
+  metodoReembolso: MetodoPago;
+  referencia?: string | null;
+  items: { productoId: number; cantidad: number; reintegrar: boolean }[];
+}
+
+export interface ParametrosVenta {
+  descuentoMaxPct: number;
+  diasDevolucion: number;
 }
 
 export interface VentaResumen {
@@ -87,6 +123,7 @@ export interface VentaResumen {
   articulos: number;
   metodos?: string;
   creadoEn: string;
+  totalDevuelto: number;
 }
 
 export const ETIQUETA_METODO: Record<MetodoPago, string> = {
