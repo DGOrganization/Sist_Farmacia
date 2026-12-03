@@ -14,48 +14,17 @@ $BODY$ LANGUAGE plpgsql;
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT * FROM obtenertelefonos(1);
 
-CREATE OR REPLACE FUNCTION obtenermunicipiopersona(cod int) RETURNS TABLE (codigo int, nom varchar, est boolean) AS
-$BODY$
-	BEGIN
-		RETURN QUERY
-			SELECT
-				id, nombre, estado
-			FROM
-				municipios
-			WHERE
-				id = (SELECT idmunicipio FROM personas WHERE id = $1);
-	END
-$BODY$ LANGUAGE plpgsql;
+-- obtenermunicipiopersona(): definida en bd_SistFarmaciaDistritos.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT * FROM obtenermunicipiopersona(1);
 
-CREATE OR REPLACE FUNCTION obtenermunicipiodepto(cod int) RETURNS TABLE (codigo int, nom varchar, est boolean) AS
-$BODY$
-	BEGIN
-		RETURN QUERY
-			SELECT
-				id, nombre, estado
-			FROM
-				municipios
-			WHERE
-				iddepartamento = $1;
-	END
-$BODY$ LANGUAGE plpgsql;
+-- obtenermunicipiodepto(): definida en bd_SistFarmaciaDistritos.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT * FROM obtenermunicipiodepto(1);
 
-CREATE OR REPLACE FUNCTION obtenerdepartamentos() RETURNS TABLE (codigo int, nom varchar, est boolean) AS
-$BODY$
-	BEGIN
-		RETURN QUERY
-			SELECT
-				id, nombre, estado
-			FROM
-				departamentos;
-	END
-$BODY$ LANGUAGE plpgsql;
+-- obtenerdepartamentos(): definida en bd_SistFarmaciaDistritos.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT * FROM obtenerdepartamentos();
@@ -124,44 +93,7 @@ $BODY$ LANGUAGE plpgsql;
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT * FROM obtenercliente(1);
 
-DROP FUNCTION IF EXISTS public.registrarcliente(character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
-CREATE OR REPLACE FUNCTION registrarcliente(
-	nombre varchar, 
-	apellido1 varchar, 
-	apellido2 varchar, 
-	d char, 
-	n char, 
-	genero char, 
-	nacimiento date, 
-	direccion text,
-	correo varchar,	
-	codmunicipio int,
-	telefonos json
-) RETURNS void 
-AS $BODY$
-	DECLARE
-		codpersona int;
-	BEGIN
-		INSERT INTO
-			personas(nombre, apellidopaterno, apellidomaterno, dui, nit, sexo, fechanacimiento, 
-				 direccion, email, idmunicipio)
-		VALUES
-			($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING
-			id into codpersona;
-		INSERT INTO
-			telefonos(numero, tipo, idpersona)
-		SELECT
-			*, codpersona
-		FROM
-			json_to_recordset(telefonos) 
-			as tbl(num varchar, tip varchar);
-		INSERT INTO
-			clientes(idpersona)
-		VALUES
-			(codpersona);
-	END
-$BODY$ LANGUAGE plpgsql;
+-- registrarcliente(): definida en bd_SistFarmaciaDistritos.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT registrarcliente(
@@ -176,44 +108,7 @@ $BODY$ LANGUAGE plpgsql;
 -- 	1,
 -- 	'[{"num":"1234-5679", "tip":"Casa"}, {"num":"7852-9635", "tip":"Celular"}]');
 
-DROP FUNCTION IF EXISTS public.editarcliente(integer, character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
-CREATE OR REPLACE FUNCTION editarcliente(
-	codigo int,
-	nombre varchar, 
-	apellido1 varchar, 
-	apellido2 varchar, 
-	d char, 
-	n char, 
-	genero char, 
-	nacimiento date, 
-	direccion text,
-	correo varchar,
-	codmunicipio int,
-	telefonos json
-) RETURNS void 
-AS $BODY$
-	DECLARE
-		codpersona int;
-	BEGIN
-		UPDATE
-			personas
-		SET
-			nombre = $2, apellidopaterno = $3, apellidomaterno = $4, dui = $5, nit = $6, sexo = $7, fechanacimiento = $8, 
-			direccion = $9, email = $10, idmunicipio = $11
-		WHERE
-			id = (SELECT idpersona FROM clientes WHERE id = $1)
-		RETURNING
-			id into codpersona;
-			
-		UPDATE
-			telefonos t
-		SET
-			numero = tbl.num, tipo = tbl.tip
-		FROM
-			json_to_recordset(telefonos) as tbl(cod int, num varchar, tip varchar)
-		WHERE id = tbl.cod and idpersona = codpersona;
-	END
-$BODY$ LANGUAGE plpgsql;
+-- editarcliente(): definida en bd_SistFarmaciaDistritos.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- SELECT editarcliente(
@@ -838,61 +733,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION public.registrarventa(
-	cliente int,
-	empleado int,
-	tot numeric,
-	camb numeric,
-	comentario text,
-	ltr text,
-	detalles json, 
-	subtot numeric, 
-	iva numeric,
-	nfact varchar
-    )
-  RETURNS void AS
-$BODY$
-	DECLARE
-		codventa bigint;
-	BEGIN
-		INSERT INTO
-			ventas(fecha, total, cambio, observacion, letra, idempleado, idcliente, subtotal, iva, nfactura)
-		VALUES
-			(NOW(), $3, $4, $5, $6, $2, $1, $8, $9, $10)
-		RETURNING
-			id INTO codventa;
-		
-		INSERT INTO
-			detalleventas(idventa, idinventario, cantidad, idunidad, preciounitario, importe, descporcentaje)			
-		SELECT
-			codventa, *
-		FROM
-			json_to_recordset($7) 
-			as tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
-
-		UPDATE
-			inventario i
-		SET
-			stock = stock - tbl.cant
-		FROM
-			json_to_recordset($7) 
-			as tbl(idinv int, cant numeric)
-		WHERE
-			id = tbl.idinv;
-
-		INSERT INTO
-			movimientos(cantidad, comentario, idinventario, total)
-		SELECT
-			0 - cant, 'Venta', idinv, (cant * precio)
-		FROM
-			json_to_recordset($7) 
-			as tbl(idinv int, cant numeric, precio numeric);
-			
-		
-	END
-
-$BODY$
-  LANGUAGE plpgsql;
+-- registrarventa(): definida en bd_SistFarmaciaMejoras.sql (2026).
 
 DROP FUNCTION IF EXISTS public.obtenerproveedores();
 CREATE OR REPLACE FUNCTION public.obtenerproveedores()
@@ -1154,35 +995,7 @@ $BODY$
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- select editarstockinventario(7, 10.00, 'Se quito');
 
-DROP FUNCTION IF EXISTS obtenerventas();
-CREATE OR REPLACE FUNCTION public.obtenerventas() RETURNS TABLE(
-	cod bigint,
-	cliente int,
-	empleado int,
-	tot numeric,
-	camb numeric,
-	comentario text,
-	ltr text,
-	subtot numeric, 
-	iva numeric,
-	nfact varchar,
-	fecha timestamp,
-	estado boolean
-    )AS
-$BODY$	
-	BEGIN
-		RETURN QUERY
-			SELECT
-				v.id, v.idcliente, v.idempleado, v.total, v.cambio, v.observacion,
-				v.letra, v.subtotal, v.iva, v.nfactura, v.fecha, v.estado
-			FROM
-				ventas as v
-			ORDER BY
-				v.fecha DESC;
-	END
-
-$BODY$
-  LANGUAGE plpgsql;
+-- obtenerventas(): definida en bd_SistFarmaciaMejoras.sql (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- select * from obtenerventas();
@@ -1257,18 +1070,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION public.obtenermenus()
-  RETURNS TABLE(codigo int, menu character varying) AS
-$BODY$
-	BEGIN
-		RETURN QUERY
-			SELECT
-				m.id, m.nombre
-			FROM
-				admin_menus AS m;
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- obtenermenus(): definida en bd_SistFarmaciaMejoras.sql (2026).
   
 DROP FUNCTION IF EXISTS obtenermodulos();
 CREATE OR REPLACE FUNCTION public.obtenermodulos()

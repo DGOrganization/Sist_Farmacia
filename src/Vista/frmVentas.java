@@ -11,6 +11,7 @@ import entidades.Cliente;
 import entidades.DetalleVenta;
 import entidades.Inventario;
 import entidades.Precio;
+import entidades.Tipo_Venta;
 import entidades.Venta;
 import java.awt.Frame;
 import java.awt.event.ActionEvent;
@@ -121,7 +122,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
         }
         lblSubTotal.setText(subtotal.setScale(2, RoundingMode.HALF_UP).toString());
         if(cboTipoVenta.getSelectedItem().toString().equals("Crédito Fiscal")){
-            iva = subtotal.multiply(new BigDecimal(0.13));
+            iva = subtotal.multiply(new BigDecimal("0.13"));
             txtIVA.setText(iva.setScale(2, RoundingMode.HALF_UP).toString());
             total = subtotal.add(iva);
             lblTotal.setText(total.setScale(2, RoundingMode.HALF_UP).toString());
@@ -755,6 +756,8 @@ public class frmVentas extends javax.swing.JInternalFrame {
         frmPagoVenta frm = new frmPagoVenta(f, true);
         Venta venta = new Venta();
         venta.setCliente(clienteActual);
+        // Tipo de documento según el selector (1 Ticket, 2 Factura, 3 Crédito Fiscal: mismo orden que la tabla tipoventas).
+        venta.setTipo(new Tipo_Venta(cboTipoVenta.getSelectedIndex() + 1));
         venta.setEmpleado(frmMenu.usuarioActual.getEmpleado());
         venta.setObservacion(txtComentarios.getText());
         venta.setFecha(new Date());
@@ -781,7 +784,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
                     JOptionPane.WARNING_MESSAGE);
         } else {
             venta.setNFactura(txtNFactura.getText());
-            if (jTableDetalleVenta.getRowCount() > 0 || clienteActual.getId() > 0) {
+            if (jTableDetalleVenta.getRowCount() > 0 && clienteActual.getId() > 0) {
                 frm.setVentaActual(venta);
                 frm.setLocationRelativeTo(null);
                 frm.setVisible(true);
@@ -806,13 +809,12 @@ public class frmVentas extends javax.swing.JInternalFrame {
                         "Agrega al cliente",
                         new Gestionar().Leer("Empresa", "nombre"),
                         JOptionPane.WARNING_MESSAGE);
-                System.out.println("El Cliente");
             } else {
                 JOptionPane.showMessageDialog(this,
                         "Agrega Productos primero",
                         new Gestionar().Leer("Empresa", "nombre"),
                         JOptionPane.WARNING_MESSAGE);
-            }System.out.println("El Productos");
+            }
         }
         
         
@@ -918,7 +920,25 @@ public class frmVentas extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_txtClienteActionPerformed
 
     private void btnQuitarProductoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnQuitarProductoActionPerformed
-        // TODO add your handling code here:
+        int[] filas = jTableDetalleVenta.getSelectedRows();
+        if (filas.length == 0) {
+            JOptionPane.showMessageDialog(this,
+                    "Seleccione en la tabla el producto que desea quitar",
+                    new Gestionar().Leer("Empresa", "nombre"),
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if (jTableDetalleVenta.isEditing()) {
+            jTableDetalleVenta.getCellEditor().stopCellEditing();
+        }
+        javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) jTableDetalleVenta.getModel();
+        // De la última a la primera para no desplazar los índices pendientes.
+        for (int i = filas.length - 1; i >= 0; i--) {
+            modelo.removeRow(jTableDetalleVenta.convertRowIndexToModel(filas[i]));
+        }
+        calcularTotal();
+        lblImagen.setIcon(null);
+        lblImagen.setText("Selecciona un producto");
     }//GEN-LAST:event_btnQuitarProductoActionPerformed
 
     private void jTableDetalleVentaMouseEntered(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jTableDetalleVentaMouseEntered

@@ -50,6 +50,11 @@ public class frmMenu extends javax.swing.JFrame {
         tblSesion.setFloatable(false);
         jMenuCaja.setVisible(false);
         jMenuAyuda.setVisible(false);
+        // Opciones sin funcionalidad programada (desde 2017): ocultas hasta implementarlas.
+        menuReportes.setVisible(false);
+        smProcPrecios.setVisible(false);
+        smProcExportar.setVisible(false);
+        jMenuImportar.setVisible(false);
     }
 
     /**
@@ -327,7 +332,7 @@ public class frmMenu extends javax.swing.JFrame {
         smProcExportar.setEnabled(false);
         menuProcesos.add(smProcExportar);
 
-        jMenuImportar.setText("Importar désde Excel");
+        jMenuImportar.setText("Importar desde Excel");
         jMenuImportar.setEnabled(false);
         menuProcesos.add(jMenuImportar);
 
@@ -836,7 +841,8 @@ public class frmMenu extends javax.swing.JFrame {
 
     private void smEmpresaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_smEmpresaActionPerformed
         // TODO add your handling code here:
-        frmNuevoCliente frmE = new frmNuevoCliente(this, true);
+        // Antes abría por error el formulario de nuevo cliente.
+        frmEmpresa frmE = new frmEmpresa(this, true);
         frmE.setVisible(true);
         if(frmE.isVisible() == false){
             frmE.dispose();

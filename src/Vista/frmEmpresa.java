@@ -18,6 +18,23 @@ public class frmEmpresa extends javax.swing.JDialog {
         super(parent, modal);
         initComponents();
         this.setLocationRelativeTo(null);
+        cargarDatos();
+    }
+
+    /** Claves de Empresa.properties en el orden de los campos de la pantalla. */
+    private static final String[] CLAVES = {"nombre", "direccion", "telefono", "celular", "email", "nrc", "nit"};
+
+    private javax.swing.JTextField[] campos() {
+        return new javax.swing.JTextField[]{jTextField1, jTextField2, jTextField3, jTextField4, jTextField5, jTextField6, jTextField7};
+    }
+
+    private void cargarDatos() {
+        configuracion.Gestionar config = new configuracion.Gestionar();
+        javax.swing.JTextField[] campos = campos();
+        for (int i = 0; i < CLAVES.length; i++) {
+            String valor = config.Leer("Empresa", CLAVES[i]);
+            campos[i].setText(valor == null ? "" : valor);
+        }
     }
 
     /**
@@ -258,7 +275,21 @@ public class frmEmpresa extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnBuscarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnBuscarActionPerformed
-        // TODO add your handling code here:
+        // Botón "Guardar": los datos se usan como título de ventanas y en los documentos.
+        javax.swing.JTextField[] campos = campos();
+        if (campos[0].getText().trim().isEmpty()) {
+            javax.swing.JOptionPane.showMessageDialog(this, "El nombre de la empresa es obligatorio",
+                    "Datos de Empresa", javax.swing.JOptionPane.WARNING_MESSAGE);
+            campos[0].requestFocus();
+            return;
+        }
+        configuracion.Gestionar config = new configuracion.Gestionar();
+        for (int i = 0; i < CLAVES.length; i++) {
+            config.Modificar("Empresa", CLAVES[i], campos[i].getText().trim());
+        }
+        javax.swing.JOptionPane.showMessageDialog(this, "Datos de la empresa guardados",
+                campos[0].getText().trim(), javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        this.setVisible(false);
     }//GEN-LAST:event_btnBuscarActionPerformed
 
     private void lblSeleccionar2MouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblSeleccionar2MouseClicked

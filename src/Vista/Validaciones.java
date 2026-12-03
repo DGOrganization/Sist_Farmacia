@@ -155,24 +155,17 @@ public class Validaciones {
         return n + getMiles(miles);
     }
     
+    /**
+     * Habilita cada opción del menú según los permisos del rol del usuario.
+     * La opción se identifica por su sección (menú superior = módulo) y su texto, sin distinguir
+     * mayúsculas ni tildes. Antes se comparaba solo el texto: "Compras", "Ventas", "Clientes" y
+     * "Proveedores" existen en Operaciones, Consultas y Reportes y todas tomaban el primer permiso.
+     */
     public void iniciarSesion(Usuario pUsuario, MenuElement[] menus){
-        if(pUsuario.getNivel().isEstado() && pUsuario.getNivel().isEstado()){
-            for (MenuElement menu : menus) {
-                if (menu.getSubElements().length > 0) {
-                    if (menu instanceof JPopupMenu) {
-                        if (menu.getSubElements().length > 0) {
-                            for (MenuElement submenu : menu.getSubElements()) {
-                                for (Menu permiso : pUsuario.getNivel().getMenus()) {
-                                    String menuName = ((JMenuItem) submenu).getText();
-                                    if (menuName.toUpperCase().equals(permiso.getNombre().toUpperCase())) {
-                                        ((JMenuItem) submenu).setEnabled(permiso.isPermiso());
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    iniciarSesion(pUsuario, menu.getSubElements());
+        if(pUsuario.getNivel().isEstado()){
+            for (MenuElement elemento : menus) {
+                if (elemento instanceof javax.swing.JMenu superior) {
+                    aplicarPermisos(pUsuario, superior.getText(), superior);
                 }
             }
         } else {
@@ -183,6 +176,40 @@ public class Validaciones {
     }
     
     
+    private void aplicarPermisos(Usuario pUsuario, String modulo, javax.swing.JMenu menu) {
+        for (java.awt.Component c : menu.getMenuComponents()) {
+            if (c instanceof JMenuItem item) {
+                Menu permiso = buscarPermiso(pUsuario, modulo, item.getText());
+                if (permiso != null) {
+                    item.setEnabled(permiso.isPermiso());
+                }
+                if (item instanceof javax.swing.JMenu submenu) {
+                    aplicarPermisos(pUsuario, modulo, submenu);
+                }
+            }
+        }
+    }
+
+    private Menu buscarPermiso(Usuario pUsuario, String modulo, String texto) {
+        String m = normalizar(modulo);
+        String t = normalizar(texto);
+        for (Menu permiso : pUsuario.getNivel().getMenus()) {
+            String mod = permiso.getModulo() == null ? "" : normalizar(permiso.getModulo().getNombre());
+            if (t.equals(normalizar(permiso.getNombre())) && m.equals(mod)) {
+                return permiso;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizar(String s) {
+        if (s == null) {
+            return "";
+        }
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").trim().toLowerCase();
+    }
+
     public void cerrarSesion(MenuElement[] menus){
         for(MenuElement menu : menus){
             if(menu.getSubElements().length > 0){

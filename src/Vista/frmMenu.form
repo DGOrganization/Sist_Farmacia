@@ -210,7 +210,7 @@
             </MenuItem>
             <MenuItem class="javax.swing.JMenuItem" name="jMenuImportar">
               <Properties>
-                <Property name="text" type="java.lang.String" value="Importar d&#xe9;sde Excel"/>
+                <Property name="text" type="java.lang.String" value="Importar desde Excel"/>
                 <Property name="enabled" type="boolean" value="false"/>
               </Properties>
             </MenuItem>
