@@ -1,0 +1,54 @@
+.alertas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.alerta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 var(--fs-sm) var(--font-ui);
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition);
+  strong { font-weight: 700; }
+  &:hover { border-color: var(--border-strong); }
+  &.activa { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+}
+.punto { width: 8px; height: 8px; border-radius: 50%; }
+.rojo { background: var(--danger); }
+.ambar { background: var(--warning); }
+
+.filtros {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5) 0;
+  flex-wrap: wrap;
+}
+.buscador {
+  position: relative;
+  flex: 1 1 420px;
+  app-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+  kbd { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+  .input { padding-left: 42px; padding-right: 40px; }
+}
+.categoria { flex: 0 1 260px; }
+.ayuda { padding: var(--sp-2) var(--sp-5) var(--sp-3); }
+
+.fila { cursor: pointer; }
+.nombre { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; }
+
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  .controles { display: flex; align-items: center; gap: var(--sp-3); }
+}

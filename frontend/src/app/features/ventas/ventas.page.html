@@ -1,0 +1,149 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Ventas</h1>
+      <p class="subtitle">{{ esSupervisor() ? 'Todas las ventas' : 'Sus ventas' }} en {{ ctx.activa()?.nombre }}</p>
+    </div>
+    <div class="toolbar">
+      <div class="field">
+        <label for="fecha">Fecha</label>
+        <input id="fecha" class="input" type="date" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" />
+      </div>
+      <button class="btn btn-secondary" type="button" (click)="refrescar()"><app-icon name="refresh-cw" /> Actualizar</button>
+    </div>
+  </header>
+
+  <section class="card">
+    @switch (vista().estado) {
+      @case ('cargando') {
+        <div class="card-body"><span class="skeleton" style="height: 240px"></span></div>
+      }
+      @case ('error') {
+        <app-estado-vista tipo="error" titulo="No se pudieron cargar las ventas" [mensaje]="$any(vista()).mensaje" (reintentar)="refrescar()" />
+      }
+      @case ('listo') {
+        @if (ventas().length === 0) {
+          <app-estado-vista icono="receipt" titulo="Sin ventas en la fecha" mensaje="Las ventas registradas en el POS aparecerán aquí." />
+        } @else {
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Hora</th><th>Número</th><th>Documento</th><th>Cajero</th><th class="num">Art.</th><th>Pago</th><th class="num">Total</th><th>Estado</th></tr></thead>
+              <tbody>
+                @for (v of ventas(); track v.id) {
+                  <tr class="fila" [class.anulada]="v.estado === 'ANULADA'" (click)="abrir(v.id)">
+                    <td class="tabular">{{ v.creadoEn | date: 'HH:mm' }}</td>
+                    <td class="tabular">{{ v.numero }}</td>
+                    <td>{{ etiquetaDoc[v.tipoDocumento] }}</td>
+                    <td>{{ v.cajero }}</td>
+                    <td class="num">{{ v.articulos }}</td>
+                    <td class="text-sm">{{ v.metodos }}</td>
+                    <td class="num"><strong>{{ v.total | moneda }}</strong></td>
+                    <td>
+                      @if (v.estado === 'ANULADA') { <span class="badge badge-danger">Anulada</span> }
+                      @else if (v.totalDevuelto >= v.total) { <span class="badge badge-warning">Devuelta</span> }
+                      @else if (v.totalDevuelto > 0) { <span class="badge badge-warning" [title]="'Devuelto ' + (v.totalDevuelto | moneda)">Dev. parcial</span> }
+                      @else { <span class="badge badge-success">Completada</span> }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="resumen">
+            <span>Ventas: <strong class="num">{{ resumen().cantidad }}</strong></span>
+            <span>Total vendido: <strong class="num">{{ resumen().total | moneda }}</strong></span>
+            <span>Devoluciones: <strong class="num">{{ resumen().devuelto | moneda }}</strong></span>
+            <span>Neto: <strong class="num">{{ resumen().neto | moneda }}</strong></span>
+            <span>Anuladas: <strong class="num">{{ resumen().anuladas }}</strong></span>
+          </div>
+        }
+      }
+    }
+  </section>
+</div>
+
+@if (seleccionada(); as v) {
+  <div class="dialog-backdrop" (click)="seleccionada.set(null)">
+    <div class="dialog detalle" [class.ancho]="modoDevolucion()" role="dialog" aria-modal="true" aria-label="Detalle de venta"
+         (click)="$event.stopPropagation()" (keydown.escape)="seleccionada.set(null)">
+      <div class="card-header">
+        <h2>{{ modoDevolucion() ? 'Devolución de ' : 'Venta ' }}{{ v.numero }}</h2>
+        <button type="button" class="btn btn-ghost btn-icon" (click)="seleccionada.set(null)" aria-label="Cerrar"><app-icon name="x" /></button>
+      </div>
+      <div class="card-body">
+        @if (!modoDevolucion()) {
+          <app-ticket [venta]="v" />
+          @if (esSupervisor() && v.estado === 'COMPLETADA' && !v.devoluciones.length) {
+            <div class="anular">
+              <label class="text-sm" for="motivo"><strong>Anular venta</strong> (devuelve el stock a sus lotes; solo con el turno abierto)</label>
+              <input id="motivo" class="input" placeholder="Motivo de anulación" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" />
+            </div>
+          }
+        } @else {
+          <table class="table dev-tabla">
+            <thead><tr><th>Producto</th><th class="num">Vendido</th><th class="num">Devolver</th><th>Estado del producto</th></tr></thead>
+            <tbody>
+              @for (l of v.lineas; track l.productoId) {
+                @let max = l.cantidad - l.cantidadDevuelta;
+                <tr>
+                  <td><strong>{{ l.nombreComercial }}</strong>
+                    <div class="text-xs muted">{{ l.total / l.cantidad | moneda }} c/u cobrado{{ l.cantidadDevuelta ? ' · ya devueltas ' + l.cantidadDevuelta : '' }}</div></td>
+                  <td class="num">{{ l.cantidad }}</td>
+                  <td class="num">
+                    <input class="input num" type="number" min="0" [max]="max" [disabled]="max === 0"
+                           [ngModel]="cantDev()[l.productoId]" (ngModelChange)="fijarCantDev(l.productoId, max, $event)"
+                           [attr.aria-label]="'Unidades a devolver de ' + l.nombreComercial" />
+                  </td>
+                  <td>
+                    <select class="select" [disabled]="max === 0" [ngModel]="aptoDev()[l.productoId]"
+                            (ngModelChange)="fijarApto(l.productoId, $event)" [attr.aria-label]="'Estado de ' + l.nombreComercial">
+                      <option [ngValue]="true">Apto: vuelve al lote</option>
+                      <option [ngValue]="false">No apto: merma</option>
+                    </select>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="dev-form">
+            <div class="field">
+              <label for="metodoDev">Reembolso por</label>
+              <select id="metodoDev" class="select" [ngModel]="metodoDev()" (ngModelChange)="metodoDev.set($event)">
+                @for (m of metodos; track m) { <option [ngValue]="m">{{ etiquetaMetodo[m] }}</option> }
+              </select>
+              @if (metodoDev() === 'EFECTIVO') { <span class="hint">Sale de la gaveta de su turno abierto (egreso automático).</span> }
+            </div>
+            <div class="field">
+              <label for="refDev">Referencia (reverso de tarjeta, transferencia)</label>
+              <input id="refDev" class="input" maxlength="60" [(ngModel)]="refDev" />
+            </div>
+            <div class="field span2">
+              <label for="motivoDev">Motivo</label>
+              <input id="motivoDev" class="input" maxlength="250" [ngModel]="motivoDev()" (ngModelChange)="motivoDev.set($event)" />
+            </div>
+          </div>
+          <div class="estimado"><span>Reembolso estimado ({{ unidadesDev() }} u.)</span><span class="num">{{ estimadoDev() | moneda }}</span></div>
+        }
+        @if (errorDetalle(); as e) { <div class="alert alert-danger">{{ e }}</div> }
+      </div>
+      <div class="dialog-footer">
+        @if (!modoDevolucion()) {
+          <button type="button" class="btn btn-secondary" (click)="imprimir()"><app-icon name="printer" /> Reimprimir</button>
+          @if (esSupervisor() && v.estado === 'COMPLETADA' && v.totalDevuelto < v.total) {
+            <button type="button" class="btn btn-secondary" (click)="iniciarDevolucion(v)"><app-icon name="undo-2" /> Devolución</button>
+          }
+          @if (esSupervisor() && v.estado === 'COMPLETADA' && !v.devoluciones.length) {
+            <button type="button" class="btn btn-danger" [disabled]="procesando()" (click)="anular()">
+              <app-icon name="ban" /> {{ procesando() ? 'Anulando…' : 'Anular' }}
+            </button>
+          }
+        } @else {
+          <button type="button" class="btn btn-ghost" (click)="modoDevolucion.set(false)" [disabled]="procesando()">Volver</button>
+          <button type="button" class="btn btn-primary" (click)="registrarDevolucion()" [disabled]="procesando() || unidadesDev() === 0">
+            <app-icon name="undo-2" /> {{ procesando() ? 'Registrando…' : 'Registrar devolución' }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}

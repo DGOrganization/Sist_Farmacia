@@ -1,0 +1,119 @@
+// =====================================================================
+// Tokens de diseño — Farmacia POS
+// Paleta farmacéutica (verde azulado clínico) + neutros de baja fatiga.
+// Todos los pares texto/fondo verificados >= 4.5:1 (WCAG AA).
+// Tema: <html data-theme="light|dark">; sin atributo sigue al sistema.
+// =====================================================================
+:root {
+  color-scheme: light;
+
+  // Tipografía
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', var(--font-ui);
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.25rem;
+
+  // Espaciado y forma
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --sidebar-w: 248px;
+  --topbar-h: 60px;
+  --transition: 150ms ease;
+
+  // Neutros (claro)
+  --bg: #f4f7f8;
+  --surface: #ffffff;
+  --surface-2: #f0f4f5;
+  --surface-hover: #e9eff1;
+  --border: #dbe3e7;
+  --border-strong: #c3cfd5;
+  --text: #14212b;
+  --text-muted: #51606b;
+  --text-inverse: #ffffff;
+
+  // Marca
+  --primary: #0b6e69;
+  --primary-hover: #095b57;
+  --primary-soft: #e6f3f2;
+  --on-primary: #ffffff;
+  --focus-ring: 0 0 0 3px rgb(11 110 105 / 0.35);
+
+  // Semántica
+  --success: #1b7340;
+  --success-soft: #e8f5ec;
+  --warning: #8a5300;
+  --warning-soft: #fff4db;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --info: #1d5fa8;
+  --info-soft: #e8f0fb;
+
+  // Gráficos (serie única). Validado: banda de luminosidad, croma y contraste >= 3:1 sobre la superficie.
+  --chart-1: #0a9086;
+  --chart-grid: #e3e9ec;
+
+  --shadow-sm: 0 1px 2px rgb(16 33 43 / 0.06), 0 1px 3px rgb(16 33 43 / 0.06);
+  --shadow-md: 0 4px 12px rgb(16 33 43 / 0.08), 0 2px 4px rgb(16 33 43 / 0.05);
+  --shadow-lg: 0 18px 40px rgb(16 33 43 / 0.16);
+  --overlay: rgb(10 20 26 / 0.45);
+}
+
+@mixin tema-oscuro {
+  color-scheme: dark;
+  --bg: #0e1519;
+  --surface: #151f25;
+  --surface-2: #1b272e;
+  --surface-hover: #223139;
+  --border: #26353e;
+  --border-strong: #35474f;
+  --text: #e3eaee;
+  --text-muted: #9aabb5;
+  --text-inverse: #06201d;
+
+  --primary: #3cc2b5;
+  --primary-hover: #5ad0c4;
+  --primary-soft: #123532;
+  --on-primary: #06201d;
+  --focus-ring: 0 0 0 3px rgb(60 194 181 / 0.4);
+
+  --success: #5bd08a;
+  --success-soft: #16302a;
+  --warning: #f2b84b;
+  --warning-soft: #33280f;
+  --danger: #ff8a7f;
+  --danger-soft: #3a1c1b;
+  --info: #7fb3f0;
+  --info-soft: #172a40;
+
+  --chart-1: #2bb0a3;
+  --chart-grid: #223038;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 14px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 18px 40px rgb(0 0 0 / 0.6);
+  --overlay: rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include tema-oscuro;
+  }
+}
+
+:root[data-theme='dark'] {
+  @include tema-oscuro;
+}

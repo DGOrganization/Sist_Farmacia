@@ -1,0 +1,22 @@
+.estado-turno {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  h2 { margin-top: var(--sp-2); font-size: var(--fs-xl); }
+  .acciones { display: flex; gap: var(--sp-2); }
+}
+.destacado { border-color: var(--primary); background: var(--primary-soft); .kpi-value { color: var(--primary); } }
+.mov-form {
+  display: grid;
+  grid-template-columns: 220px 140px 1fr auto;
+  gap: var(--sp-3);
+  align-items: end;
+  padding: var(--sp-4) var(--sp-5);
+}
+.mx { margin: 0 var(--sp-5) var(--sp-3); }
+.pb { padding-bottom: var(--sp-4); padding-top: var(--sp-4); margin: 0; padding-left: var(--sp-5); }
+.corte { width: min(440px, 100%); }
+.fondo { background: var(--surface-2); }
+@media (max-width: 860px) { .mov-form { grid-template-columns: 1fr 1fr; } .motivo { grid-column: span 2; } }

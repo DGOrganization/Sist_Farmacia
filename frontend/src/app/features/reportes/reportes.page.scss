@@ -1,0 +1,53 @@
+.acciones { display: flex; gap: var(--sp-2); }
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+.presets {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  button {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 32px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-muted); font: 600 var(--fs-sm) var(--font-ui); cursor: pointer;
+  }
+  button.activo { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  &.pequeno button { height: 28px; font-size: var(--fs-xs); }
+}
+.rango { display: flex; align-items: center; gap: var(--sp-2); .input { width: 160px; height: 38px; } }
+.sucursal { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-muted); .select { width: 240px; height: 38px; } }
+.kpi5 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.delta {
+  display: inline-flex; align-items: center; gap: 2px; font-weight: 600;
+  &.bien { color: var(--success); }
+  &.mal { color: var(--danger); }
+}
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); }
+.barra-col { width: 18%; }
+.mini-barra { display: block; height: 10px; min-width: 2px; background: var(--chart-1); border-radius: 0 4px 4px 0; }
+.alto { max-height: 340px; overflow: auto; }
+.mx { margin: var(--sp-3) var(--sp-5); }
+.cargando { opacity: 0.55; transition: opacity var(--transition); }
+.check { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
+.anulada td { color: var(--text-muted); }
+tfoot th {
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+  border-top: 2px solid var(--border-strong);
+  position: static;
+  text-align: left;
+  &.num { text-align: right; font-variant-numeric: tabular-nums; }
+}
+.nota-impresion { margin: 0; }
+@media (max-width: 1100px) { .dos { grid-template-columns: 1fr; } }
