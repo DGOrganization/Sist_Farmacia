@@ -1,0 +1,12 @@
+# Configuración de Sistema Farmacia (escritorio).
+# Copie este archivo como "sistfarmacia.properties" en la carpeta desde donde ejecuta la aplicación
+# (o en ~/.sist-farmacia/) y complete sus datos. Ese archivo NO se sube al repositorio.
+# Las variables de entorno FARMACIA_DB_URL, FARMACIA_DB_USER, FARMACIA_DB_PASSWORD y FARMACIA_TEMA
+# tienen prioridad sobre este archivo.
+
+db.url=jdbc:postgresql://localhost:5432/db_farmacia
+db.usuario=farmacia_app
+db.clave=CAMBIE_ESTA_CLAVE
+
+# claro | oscuro
+apariencia.tema=claro

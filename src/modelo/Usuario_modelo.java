@@ -39,10 +39,16 @@ public class Usuario_modelo {
                 }
             }
         } catch (SQLException ex) {
+            // Mensaje orientado a la causa más común: base de datos inaccesible o mal configurada.
+            java.nio.file.Path config = configuracion.ConfigConexion.archivoEnUso();
             JOptionPane.showMessageDialog(
                     null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
+                    "No se pudo conectar con la base de datos " + configuracion.ConfigConexion.url() + "\n"
+                    + ex.getMessage() + "\n\n"
+                    + (config != null
+                            ? "Revise la configuración en: " + config.toAbsolutePath()
+                            : "Cree el archivo " + configuracion.ConfigConexion.ARCHIVO
+                              + " (vea sistfarmacia.properties.ejemplo)"),
                     new configuracion.Gestionar().Leer("Empresa", "nombre"),
                     JOptionPane.ERROR_MESSAGE
             );
