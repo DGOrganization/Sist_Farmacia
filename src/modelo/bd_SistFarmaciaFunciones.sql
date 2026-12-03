@@ -1003,22 +1003,8 @@ $BODY$
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- select * from obtenercompatibles(7);
 
-CREATE OR REPLACE FUNCTION public.anularventas(cod bigint) RETURNS void AS
-$BODY$	
-	BEGIN
-		UPDATE
-			ventas v
-		SET
-			estado = false
-		WHERE
-			id = $1;
-	END
-
-$BODY$
-  LANGUAGE plpgsql;
-
--- [prueba deshabilitada en 2026: no ejecutar en producción]
--- select anularventas(3);
+-- anularventas(): reemplazada en bd_SistFarmaciaMejoras.sql (2026): devuelve el inventario
+-- y registra la devolución en el turno de caja abierto.
 
 CREATE OR REPLACE FUNCTION public.registrarcategoria(nom varchar) RETURNS void AS
 $BODY$

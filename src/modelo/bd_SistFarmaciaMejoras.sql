@@ -127,31 +127,7 @@ $$ SELECT id, nombre FROM tipoventas WHERE estado ORDER BY id $$ LANGUAGE sql ST
 CREATE OR REPLACE FUNCTION public.obtenertipoventa(cod bigint) RETURNS TABLE (codigo int, tipo varchar) AS
 $$ SELECT id, nombre FROM tipoventas WHERE id = cod $$ LANGUAGE sql STABLE;
 
-CREATE OR REPLACE FUNCTION public.registrarventa(
-    cliente int, empleado int, tot numeric, camb numeric, comentario text, ltr text, detalles json,
-    subtot numeric, iva numeric, nfact varchar, tipo bigint)
-  RETURNS void AS
-$BODY$
-DECLARE
-    codventa bigint;
-BEGIN
-    IF json_array_length(detalles) = 0 THEN
-        RAISE EXCEPTION 'La venta no tiene productos';
-    END IF;
-    INSERT INTO ventas (fecha, total, cambio, observacion, letra, idempleado, idcliente, subtotal, iva, nfactura, idtipoventa)
-    VALUES (now(), tot, camb, comentario, ltr, empleado, cliente, subtot, iva, nfact, tipo)
-    RETURNING id INTO codventa;
-
-    INSERT INTO detalleventas (idventa, idinventario, cantidad, idunidad, preciounitario, importe, descporcentaje)
-    SELECT codventa, tbl.idinv, tbl.cant, tbl.unidad, tbl.precio, tbl.imp, tbl.descpor
-    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
-
-    UPDATE inventario i SET stock = i.stock - tbl.cant
-    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric)
-    WHERE i.id = tbl.idinv;
-END
-$BODY$
-  LANGUAGE plpgsql;
+-- registrarventa(): definida en la sección 7 (ventas ligadas al turno de caja).
 
 DROP FUNCTION IF EXISTS public.obtenerventas();
 CREATE OR REPLACE FUNCTION public.obtenerventas() RETURNS TABLE (
@@ -226,7 +202,7 @@ DROP TABLE tmp_menu_actual;
 CREATE OR REPLACE FUNCTION public.obtenermenus() RETURNS TABLE (codigo int, menu varchar) AS
 $$ SELECT m.id, m.nombre FROM admin_menus AS m ORDER BY m.idmodulo, m.id $$ LANGUAGE sql STABLE;
 
--- Versión antigua de 10 parámetros, reemplazada por la de 11 (con tipo de venta).
+-- Versión antigua de 10 parámetros, reemplazada en la sección 7.
 DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar);
 
 -- ---------------------------------------------------------------------
@@ -248,3 +224,239 @@ BEGIN
         PERFORM setval(r.seq, greatest(maximo, 1), maximo > 0);
     END LOOP;
 END $$;
+
+-- ---------------------------------------------------------------------
+-- 7. Caja: apertura, ventas por turno, entradas/salidas, devoluciones y cierre
+--    Las tablas cajas, cortecajas y resumencortecaja existían desde 2017 pero
+--    ninguna pantalla las usaba. Cada fila de cortecajas es ahora un turno:
+--    se abre con un fondo inicial y se cierra contando el efectivo.
+-- ---------------------------------------------------------------------
+INSERT INTO public.cajas (nombre, total)
+SELECT 'Caja 1', 0 WHERE NOT EXISTS (SELECT 1 FROM public.cajas);
+
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS apertura timestamp NOT NULL DEFAULT now();
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS fondo numeric(20,2) NOT NULL DEFAULT 0;
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS idempleado integer REFERENCES public.empleados (id);
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS idempleadocierre integer REFERENCES public.empleados (id);
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS cerrado boolean NOT NULL DEFAULT false;
+ALTER TABLE public.cortecajas ADD COLUMN IF NOT EXISTS observacion text;
+-- Mientras el turno está abierto aún no hay fecha de cierre ni conteo.
+ALTER TABLE public.cortecajas ALTER COLUMN fecha DROP NOT NULL;
+ALTER TABLE public.cortecajas ALTER COLUMN contado DROP NOT NULL;
+ALTER TABLE public.cortecajas ALTER COLUMN calculado DROP NOT NULL;
+ALTER TABLE public.cortecajas ALTER COLUMN diferencia DROP NOT NULL;
+ALTER TABLE public.cortecajas ALTER COLUMN retiro DROP NOT NULL;
+-- Un solo turno abierto por caja.
+CREATE UNIQUE INDEX IF NOT EXISTS cortecajas_un_turno_abierto ON public.cortecajas (idcaja) WHERE NOT cerrado;
+
+ALTER TABLE public.resumencortecaja ADD COLUMN IF NOT EXISTS devoluciones numeric(20,2) NOT NULL DEFAULT 0;
+ALTER TABLE public.resumencortecaja ADD COLUMN IF NOT EXISTS ganancia numeric(20,2) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS public.movimientoscaja (
+    id          serial PRIMARY KEY,
+    idcorte     integer NOT NULL REFERENCES public.cortecajas (id),
+    tipo        char(1) NOT NULL CHECK (tipo IN ('E', 'S')),
+    monto       numeric(20,2) NOT NULL CHECK (monto > 0),
+    concepto    varchar(255) NOT NULL,
+    fecha       timestamp NOT NULL DEFAULT now(),
+    idempleado  integer REFERENCES public.empleados (id)
+);
+
+ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS idcorte integer REFERENCES public.cortecajas (id);
+ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS idcorteanulacion integer REFERENCES public.cortecajas (id);
+ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS fechaanulacion timestamp;
+
+-- Turno abierto de una caja (o el más reciente de cualquiera si caja es NULL).
+CREATE OR REPLACE FUNCTION public.turnoabierto(caja int) RETURNS int AS
+$$ SELECT id FROM cortecajas WHERE NOT cerrado AND (caja IS NULL OR idcaja = caja) ORDER BY apertura DESC LIMIT 1 $$
+LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.obtenercajas() RETURNS TABLE (codigo int, nombre varchar) AS
+$$ SELECT id, nombre FROM cajas WHERE estado ORDER BY id $$ LANGUAGE sql STABLE;
+
+DROP FUNCTION IF EXISTS public.obtenerturnoabierto(int);
+CREATE OR REPLACE FUNCTION public.obtenerturnoabierto(caja int) RETURNS TABLE (
+    cod int, codcaja int, nomcaja varchar, codempleado int, empleado text, apertura timestamp, fondo numeric) AS
+$$
+    SELECT c.id, c.idcaja, k.nombre, c.idempleado,
+           trim(p.nombre || ' ' || p.apellidopaterno || ' ' || coalesce(p.apellidomaterno, '')), c.apertura, c.fondo
+    FROM cortecajas c
+    JOIN cajas k ON k.id = c.idcaja
+    LEFT JOIN empleados e ON e.id = c.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    WHERE c.id = turnoabierto(caja)
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.abrircaja(caja int, empleado int, fondoinicial numeric) RETURNS int AS
+$BODY$
+DECLARE
+    turno int;
+BEGIN
+    IF fondoinicial IS NULL OR fondoinicial < 0 THEN
+        RAISE EXCEPTION 'El fondo inicial no puede ser negativo';
+    END IF;
+    IF turnoabierto(caja) IS NOT NULL THEN
+        RAISE EXCEPTION 'La caja ya está abierta';
+    END IF;
+    INSERT INTO cortecajas (idcaja, idempleado, apertura, fondo)
+    VALUES (caja, empleado, now(), fondoinicial)
+    RETURNING id INTO turno;
+    RETURN turno;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Resumen de uno o varios turnos. El efectivo esperado es:
+-- fondo + ventas - devoluciones + entradas - salidas.
+-- La ganancia usa como costo el último precio de compra de cada producto.
+DROP FUNCTION IF EXISTS public.resumencaja(int[]);
+CREATE OR REPLACE FUNCTION public.resumencaja(turnos int[]) RETURNS TABLE (
+    fondo numeric, ventas numeric, nventas int, devoluciones numeric, entradas numeric, salidas numeric,
+    esperado numeric, ganancia numeric) AS
+$$
+    WITH f AS (SELECT coalesce(sum(c.fondo), 0) AS v FROM cortecajas c WHERE c.id = ANY(turnos)),
+         v AS (SELECT coalesce(sum(x.total), 0) AS v, count(*)::int AS n FROM ventas x WHERE x.idcorte = ANY(turnos)),
+         d AS (SELECT coalesce(sum(x.total), 0) AS v FROM ventas x WHERE x.idcorteanulacion = ANY(turnos)),
+         m AS (SELECT coalesce(sum(monto) FILTER (WHERE tipo = 'E'), 0) AS e,
+                      coalesce(sum(monto) FILTER (WHERE tipo = 'S'), 0) AS s
+               FROM movimientoscaja WHERE idcorte = ANY(turnos)),
+         g AS (SELECT round(coalesce(sum(dv.importe - dv.cantidad * coalesce(costo.precio, 0)), 0), 2) AS v
+               FROM ventas x
+               JOIN detalleventas dv ON dv.idventa = x.id
+               LEFT JOIN LATERAL (
+                   SELECT dc.preciounitario AS precio
+                   FROM detallecompras dc JOIN compras co ON co.id = dc.idcompra
+                   WHERE dc.idinventario = dv.idinventario AND co.estado IS NOT FALSE
+                   ORDER BY co.fecha DESC LIMIT 1) costo ON true
+               WHERE x.idcorte = ANY(turnos) AND x.estado)
+    SELECT f.v, v.v, v.n, d.v, m.e, m.s, f.v + v.v - d.v + m.e - m.s, g.v
+    FROM f, v, d, m, g
+$$ LANGUAGE sql STABLE;
+
+-- Turnos de una caja abiertos en un día (corte del día).
+CREATE OR REPLACE FUNCTION public.turnosdia(caja int, dia date) RETURNS int[] AS
+$$ SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM cortecajas WHERE idcaja = caja AND apertura::date = dia $$
+LANGUAGE sql STABLE;
+
+DROP FUNCTION IF EXISTS public.obtenermovimientoscaja(int[]);
+CREATE OR REPLACE FUNCTION public.obtenermovimientoscaja(turnos int[]) RETURNS TABLE (
+    cod int, tipo char, monto numeric, concepto varchar, fecha timestamp) AS
+$$ SELECT id, tipo, monto, concepto, fecha FROM movimientoscaja WHERE idcorte = ANY(turnos) ORDER BY fecha $$
+LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.registrarmovimientocaja(caja int, empleado int, tip char, mon numeric, concep varchar)
+RETURNS int AS
+$BODY$
+DECLARE
+    turno int;
+    codigo int;
+BEGIN
+    turno := turnoabierto(caja);
+    IF turno IS NULL THEN
+        RAISE EXCEPTION 'La caja está cerrada: ábrala en Operaciones > Caja';
+    END IF;
+    IF mon IS NULL OR mon <= 0 THEN
+        RAISE EXCEPTION 'El monto debe ser mayor que cero';
+    END IF;
+    IF coalesce(btrim(concep), '') = '' THEN
+        RAISE EXCEPTION 'Indique el concepto del movimiento';
+    END IF;
+    IF tip = 'S' AND mon > (SELECT r.esperado FROM resumencaja(ARRAY[turno]) r) THEN
+        RAISE EXCEPTION 'No hay suficiente efectivo en caja para esa salida';
+    END IF;
+    INSERT INTO movimientoscaja (idcorte, tipo, monto, concepto, idempleado)
+    VALUES (turno, tip, mon, btrim(concep), empleado)
+    RETURNING id INTO codigo;
+    RETURN codigo;
+END
+$BODY$ LANGUAGE plpgsql;
+
+DROP FUNCTION IF EXISTS public.cerrarcaja(int, int, numeric, text);
+CREATE OR REPLACE FUNCTION public.cerrarcaja(turno int, empleado int, efectivo numeric, comentario text)
+RETURNS TABLE (calculado numeric, diferencia numeric) AS
+$BODY$
+DECLARE
+    r record;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM cortecajas WHERE id = turno AND NOT cerrado) THEN
+        RAISE EXCEPTION 'El turno ya está cerrado';
+    END IF;
+    IF efectivo IS NULL OR efectivo < 0 THEN
+        RAISE EXCEPTION 'Indique el efectivo contado en caja';
+    END IF;
+    SELECT * INTO r FROM resumencaja(ARRAY[turno]);
+    UPDATE cortecajas c
+    SET fecha = now(), contado = efectivo, calculado = r.esperado, diferencia = efectivo - r.esperado,
+        retiro = efectivo, cerrado = true, idempleadocierre = empleado, observacion = comentario
+    WHERE c.id = turno;
+    INSERT INTO resumencortecaja (ventcontado, comcontado, entramovi, salicompra, salimovi, idcorte, devoluciones, ganancia)
+    VALUES (r.ventas, 0, r.entradas, 0, r.salidas, turno, r.devoluciones, r.ganancia);
+    RETURN QUERY SELECT r.esperado, efectivo - r.esperado;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Ventas: quedan ligadas al turno abierto; sin caja abierta no se puede vender.
+-- Devuelve el número de la venta (para imprimir el comprobante).
+DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint);
+DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint, int);
+CREATE OR REPLACE FUNCTION public.registrarventa(
+    cliente int, empleado int, tot numeric, camb numeric, comentario text, ltr text, detalles json,
+    subtot numeric, iva numeric, nfact varchar, tipo bigint, caja int DEFAULT NULL)
+  RETURNS bigint AS
+$BODY$
+DECLARE
+    codventa bigint;
+    turno int;
+BEGIN
+    IF json_array_length(detalles) = 0 THEN
+        RAISE EXCEPTION 'La venta no tiene productos';
+    END IF;
+    turno := turnoabierto(caja);
+    IF turno IS NULL THEN
+        RAISE EXCEPTION 'La caja está cerrada: ábrala en Operaciones > Caja antes de vender';
+    END IF;
+    INSERT INTO ventas (fecha, total, cambio, observacion, letra, idempleado, idcliente, subtotal, iva, nfactura,
+                        idtipoventa, idcorte)
+    VALUES (now(), tot, camb, comentario, ltr, empleado, cliente, subtot, iva, nfact, tipo, turno)
+    RETURNING id INTO codventa;
+
+    INSERT INTO detalleventas (idventa, idinventario, cantidad, idunidad, preciounitario, importe, descporcentaje)
+    SELECT codventa, tbl.idinv, tbl.cant, tbl.unidad, tbl.precio, tbl.imp, tbl.descpor
+    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
+
+    UPDATE inventario i SET stock = i.stock - tbl.cant
+    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric)
+    WHERE i.id = tbl.idinv;
+    RETURN codventa;
+END
+$BODY$
+  LANGUAGE plpgsql;
+
+-- Anular una venta: antes solo cambiaba el estado, sin devolver los productos
+-- al inventario. Ahora los devuelve y registra la devolución del efectivo en el
+-- turno abierto (la caja debe estar abierta para entregar el dinero).
+CREATE OR REPLACE FUNCTION public.anularventas(cod bigint) RETURNS void AS
+$BODY$
+DECLARE
+    vigente boolean;
+    cajaventa int;
+    turno int;
+BEGIN
+    SELECT v.estado, c.idcaja INTO vigente, cajaventa
+    FROM ventas v LEFT JOIN cortecajas c ON c.id = v.idcorte
+    WHERE v.id = cod FOR UPDATE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La venta no existe';
+    END IF;
+    IF vigente IS FALSE THEN
+        RAISE EXCEPTION 'La venta ya está anulada';
+    END IF;
+    turno := coalesce(turnoabierto(cajaventa), turnoabierto(NULL));
+    IF turno IS NULL THEN
+        RAISE EXCEPTION 'La caja está cerrada: ábrala para devolver el efectivo de la venta';
+    END IF;
+    UPDATE ventas SET estado = false, idcorteanulacion = turno, fechaanulacion = now() WHERE id = cod;
+    UPDATE inventario i SET stock = i.stock + d.cant
+    FROM (SELECT idinventario, sum(cantidad) AS cant FROM detalleventas WHERE idventa = cod GROUP BY idinventario) d
+    WHERE i.id = d.idinventario;
+END
+$BODY$ LANGUAGE plpgsql;

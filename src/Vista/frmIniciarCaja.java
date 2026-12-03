@@ -19,7 +19,60 @@ public class frmIniciarCaja extends javax.swing.JDialog {
     public frmIniciarCaja(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        setTitle("Apertura de Caja");
+        lblTotales.setText(Montos.formato(java.math.BigDecimal.ZERO));
+        jTextField1.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarTotal();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarTotal();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarTotal();
+            }
+        });
+        jTextField1.addActionListener(e -> registrar());
+        jButton1.addActionListener(e -> registrar());
+        getRootPane().setDefaultButton(jButton1);
+        pack();
         this.setLocationRelativeTo(null);
+    }
+
+    private boolean abierta;
+
+    /** Verdadero si al cerrar el diálogo la caja quedó abierta. */
+    public boolean isAbierta() {
+        return abierta;
+    }
+
+    private void mostrarTotal() {
+        java.math.BigDecimal fondo = Montos.leer(jTextField1.getText());
+        lblTotales.setText(jTextField1.getText().isBlank() ? Montos.formato(java.math.BigDecimal.ZERO)
+                : fondo == null || fondo.signum() < 0 ? "Monto inválido" : Montos.formato(fondo));
+    }
+
+    /** Abre el turno de la caja de este equipo con el efectivo inicial escrito. */
+    private void registrar() {
+        java.math.BigDecimal fondo = jTextField1.getText().isBlank() ? java.math.BigDecimal.ZERO : Montos.leer(jTextField1.getText());
+        if (fondo == null || fondo.signum() < 0) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Escriba el efectivo inicial, por ejemplo 50.00",
+                    getTitle(), javax.swing.JOptionPane.WARNING_MESSAGE);
+            jTextField1.requestFocus();
+            return;
+        }
+        int turno = new controlador.Caja_controlador(this).Abrir(frmMenu.usuarioActual.getEmpleado().getId(), fondo);
+        if (turno > 0) {
+            abierta = true;
+            javax.swing.JOptionPane.showMessageDialog(this, "Caja abierta con un fondo de " + Montos.formato(fondo),
+                    getTitle(), javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            setVisible(false);
+        }
     }
 
     /**

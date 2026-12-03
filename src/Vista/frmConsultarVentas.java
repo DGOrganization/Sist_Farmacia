@@ -356,14 +356,14 @@ public class frmConsultarVentas extends javax.swing.JInternalFrame {
                     ventaList = controlador.Obtener();
                     cargarDatos(ventaList);
                     JOptionPane.showMessageDialog(this,
-                            "El registro ha sido ingresado exitosamente",
+                            "Venta anulada: los productos volvieron al inventario y la devolución quedó en el turno de caja",
                             new Gestionar().Leer("Empresa", "nombre"),
                             JOptionPane.INFORMATION_MESSAGE);
                 }
             }
         } else {
             JOptionPane.showMessageDialog(this,
-                    "Selecciona ",
+                    "Selecciona una venta primero",
                     new Gestionar().Leer("Empresa", "nombre"),
                     JOptionPane.WARNING_MESSAGE);
         }

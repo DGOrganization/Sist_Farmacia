@@ -32,7 +32,7 @@ public class Venta_modelo {
         boolean exito = false;
         try (
             java.sql.Connection conn = new Conexion().getConnection();
-            CallableStatement cmd = conn.prepareCall("{ call registrarventa(?,?,?,?,?,?,?,?,?,?,?) }")){
+            CallableStatement cmd = conn.prepareCall("{ call registrarventa(?,?,?,?,?,?,?,?,?,?,?,?) }")){
             cmd.setInt(1, pVenta.getCliente().getId());
             cmd.setInt(2, pVenta.getEmpleado().getId());
             cmd.setBigDecimal(3, pVenta.getTotal());
@@ -73,15 +73,16 @@ public class Venta_modelo {
             
             cmd.setString(10, pVenta.getNFactura());
             cmd.setLong(11, pVenta.getTipo().getId());
-            exito = cmd.execute();
+            // La venta queda en el turno abierto de la caja de este equipo.
+            cmd.setInt(12, configuracion.Terminal.getCaja());
+            try (ResultSet r = cmd.executeQuery()) {
+                if (r.next()) {
+                    pVenta.setId(r.getLong(1));
+                    exito = true;
+                }
+            }
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            Errores.mostrar(null, ex);
         }
         return exito;
     }
@@ -131,15 +132,10 @@ public class Venta_modelo {
             java.sql.Connection conn = new Conexion().getConnection();
             CallableStatement cmd = conn.prepareCall("{ call anularventas(?) }")){
             cmd.setLong(1, pVenta.getId());
-            exito = cmd.execute();
+            cmd.execute();
+            exito = true;
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            Errores.mostrar(null, ex);
         }
         return exito;
     }

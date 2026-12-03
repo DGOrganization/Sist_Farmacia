@@ -83,12 +83,22 @@ DECLARE
     inv int; antes numeric; venta int;
 BEGIN
     SELECT id, stock INTO inv, antes FROM inventario WHERE estado ORDER BY id LIMIT 1;
+    -- Sin caja abierta no se puede vender.
+    BEGIN
+        PERFORM registrarventa(1, 1, 1, 0, NULL, '', json_build_array(json_build_object(
+            'idinv', inv, 'cant', 1, 'unidad', 1, 'precio', 1, 'imp', 1, 'descpor', 0)), 1, 0, 'SIN-CAJA', 1, 1);
+        RAISE EXCEPTION 'Se registró una venta con la caja cerrada';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La caja está cerrada%' THEN RAISE; END IF;
+    END;
+    PERFORM abrircaja(1, 1, 50);
     PERFORM registrarventa(1, 1, 3.39, 1.61, NULL, 'TRES 39/100', json_build_array(json_build_object(
         'idinv', inv, 'cant', 2, 'unidad', (SELECT idunidad FROM inventario WHERE id = inv), 'precio', 1.5, 'imp', 3, 'descpor', 0)),
         3.00, 0.39, 'CF-CI', 3);
     SELECT id INTO venta FROM ventas WHERE nfactura = 'CF-CI';
     IF (SELECT idtipoventa FROM ventas WHERE id = venta) <> 3 THEN RAISE EXCEPTION 'La venta no guardó su tipo de documento'; END IF;
     IF (SELECT stock FROM inventario WHERE id = inv) <> antes - 2 THEN RAISE EXCEPTION 'La venta no descontó el inventario'; END IF;
+    IF (SELECT idcorte FROM ventas WHERE id = venta) <> turnoabierto(1) THEN RAISE EXCEPTION 'La venta no quedó en el turno abierto'; END IF;
     IF NOT EXISTS (SELECT 1 FROM obtenerventas() WHERE cod = venta AND tipo = 3) THEN
         RAISE EXCEPTION 'obtenerventas() no devuelve el tipo de la venta';
     END IF;
@@ -110,4 +120,34 @@ BEGIN
         RAISE EXCEPTION 'obtenermenus() no devuelve todos los menús';
     END IF;
     RAISE NOTICE 'Ventas, categorías y menús correctos';
+END $$;
+
+-- Caja: entradas/salidas, devolución al anular, resumen y cierre.
+DO $$
+DECLARE
+    turno int; venta bigint; inv int; antes numeric; r record; c record;
+BEGIN
+    turno := turnoabierto(1);
+    IF turno IS NULL THEN RAISE EXCEPTION 'No quedó abierto el turno de la prueba anterior'; END IF;
+    PERFORM registrarmovimientocaja(1, 1, 'E', 20, 'Cambio');
+    PERFORM registrarmovimientocaja(1, 1, 'S', 5, 'Pago de agua');
+    BEGIN
+        PERFORM registrarmovimientocaja(1, 1, 'S', 100000, 'Demasiado');
+        RAISE EXCEPTION 'Se permitió una salida mayor que el efectivo';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'No hay suficiente efectivo en caja para esa salida' THEN RAISE; END IF;
+    END;
+    SELECT id INTO venta FROM ventas WHERE nfactura = 'CF-CI';
+    SELECT idinventario INTO inv FROM detalleventas WHERE idventa = venta LIMIT 1;
+    SELECT stock INTO antes FROM inventario WHERE id = inv;
+    PERFORM anularventas(venta);
+    IF (SELECT stock FROM inventario WHERE id = inv) <> antes + 2 THEN RAISE EXCEPTION 'Anular no devolvió el inventario'; END IF;
+    SELECT * INTO r FROM resumencaja(ARRAY[turno]);
+    IF (r.fondo, r.ventas, r.devoluciones, r.entradas, r.salidas, r.esperado) <> (50.00, 3.39, 3.39, 20.00, 5.00, 65.00) THEN
+        RAISE EXCEPTION 'Resumen de caja incorrecto: %', r;
+    END IF;
+    SELECT * INTO c FROM cerrarcaja(turno, 1, 60, 'prueba');
+    IF (c.calculado, c.diferencia) <> (65.00, -5.00) THEN RAISE EXCEPTION 'Cierre incorrecto: %', c; END IF;
+    IF turnoabierto(1) IS NOT NULL THEN RAISE EXCEPTION 'La caja siguió abierta tras el cierre'; END IF;
+    RAISE NOTICE 'Caja correcta';
 END $$;

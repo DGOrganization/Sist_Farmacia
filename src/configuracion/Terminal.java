@@ -1,0 +1,71 @@
+package configuracion;
+
+/**
+ * Configuración propia de cada equipo (Terminal.properties, en la carpeta de ejecución):
+ * la caja que usa este equipo y sus impresoras. No se comparte entre equipos.
+ */
+public final class Terminal {
+
+    private static final String ARCHIVO = "Terminal";
+
+    private Terminal() {
+    }
+
+    private static String leer(String clave, String porDefecto) {
+        String valor = new Gestionar().Leer(ARCHIVO, clave);
+        return valor == null || valor.isBlank() ? porDefecto : valor.trim();
+    }
+
+    private static void guardar(String clave, String valor) {
+        new Gestionar().Modificar(ARCHIVO, clave, valor == null ? "" : valor);
+    }
+
+    /** Caja (tabla cajas) en la que vende este equipo. */
+    public static int getCaja() {
+        try {
+            return Integer.parseInt(leer("caja", "1"));
+        } catch (NumberFormatException ex) {
+            return 1;
+        }
+    }
+
+    public static void setCaja(int caja) {
+        guardar("caja", String.valueOf(caja));
+    }
+
+    /** Impresora de tickets y cortes de caja (vacío = impresora predeterminada del sistema). */
+    public static String getImpresoraTickets() {
+        return leer("impresora.tickets", "");
+    }
+
+    public static void setImpresoraTickets(String nombre) {
+        guardar("impresora.tickets", nombre);
+    }
+
+    /** Impresora de facturas y comprobantes de crédito fiscal (hoja carta). */
+    public static String getImpresoraDocumentos() {
+        return leer("impresora.documentos", "");
+    }
+
+    public static void setImpresoraDocumentos(String nombre) {
+        guardar("impresora.documentos", nombre);
+    }
+
+    /** Ancho del papel de la impresora de tickets en milímetros (58 u 80). */
+    public static int getAnchoTicket() {
+        return "58".equals(leer("ticket.ancho", "80")) ? 58 : 80;
+    }
+
+    public static void setAnchoTicket(int mm) {
+        guardar("ticket.ancho", String.valueOf(mm == 58 ? 58 : 80));
+    }
+
+    /** Si es verdadero se imprime al registrar la venta; si no, se muestra la vista previa. */
+    public static boolean isImprimirAlVender() {
+        return Boolean.parseBoolean(leer("imprimir.automatico", "false"));
+    }
+
+    public static void setImprimirAlVender(boolean valor) {
+        guardar("imprimir.automatico", String.valueOf(valor));
+    }
+}

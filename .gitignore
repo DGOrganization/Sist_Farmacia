@@ -4,3 +4,4 @@
 /target/
 # Configuración local con credenciales
 sistfarmacia.properties
+Terminal.properties
