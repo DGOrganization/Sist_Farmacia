@@ -24,13 +24,23 @@ Ejecutar, en este orden, sobre una base vacía (`db_farmacia`) con un usuario ad
 |---|---|
 | `src/modelo/bd_SistFarmaciaRespaldo.sql` | Esquema y datos (respaldo de abril de 2017). |
 | `src/modelo/bd_SistFarmaciaFunciones.sql` | Funciones actualizadas después del respaldo. |
-| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026 (contraseñas bcrypt, corrección de movimientos). Idempotente. |
+| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias. Idempotente. |
+| `src/modelo/bd_SistFarmaciaDistritos.sql` | División territorial vigente (14 departamentos, 44 municipios, 262 distritos) y migración de las direcciones. Idempotente. |
 
 ```bash
 createdb db_farmacia
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaRespaldo.sql
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaFunciones.sql
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
+psql -d db_farmacia -f src/modelo/bd_SistFarmaciaDistritos.sql
+```
+
+**Actualizar una base ya instalada** (por ejemplo, la creada con una versión anterior de esta rama): basta con volver a
+ejecutar los dos últimos scripts. Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
+empleado del municipio antiguo al distrito del mismo nombre y se detiene sin cambiar nada si alguno no tiene equivalente.
+```bash
+psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
+psql -d db_farmacia -f src/modelo/bd_SistFarmaciaDistritos.sql
 ```
 
 `bd_SistFarmaciaCorregido.sql` se conserva como historia: no coincide con las funciones y **no** debe usarse
@@ -83,6 +93,32 @@ El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
 - **Validación de mayoría de edad**: solo restaba años, así que alguien de 17 que cumple 18 en diciembre pasaba
   desde enero. Ahora calcula la edad exacta.
 
+### División territorial (Ley Especial para la Reestructuración Municipal, vigente desde el 1 de mayo de 2024)
+- Los 262 municipios de 2017 pasan a ser **distritos**, agrupados en los **44 municipios** nuevos de los 14 departamentos.
+  Códigos y nombres del catálogo del Ministerio de Hacienda (CAT-012 departamento, CAT-013 municipio, CAT-008
+  distrito), útiles para la facturación electrónica.
+- El formulario de cliente pide **Departamento → Municipio → Distrito**; la dirección guarda el distrito y el municipio
+  se deriva siempre de él (un disparador en la base impide que queden desalineados).
+- Las direcciones existentes se migran solas: por ejemplo, *Chalatenango* queda como distrito Chalatenango del
+  municipio Chalatenango Sur; *Candelaria de la Frontera*, en Santa Ana Oeste.
+- Se agregó `obtenermunicipios()`, que la aplicación llamaba pero no existía.
+
+### Errores corregidos en el funcionamiento
+- **Clientes**: no se podía guardar un cliente sin teléfono (la fila vacía violaba `numero NOT NULL`); al editar, los
+  teléfonos se duplicaban porque no se enviaba su código; con la dirección vacía fallaba por un parámetro mal numerado;
+  el listado de clientes se caía con un cliente sin teléfonos; un correo inválido avisaba pero guardaba igual.
+- **Ventas**: el tipo de documento (Ticket, Factura, Crédito Fiscal) se elegía pero no se guardaba; una venta sin
+  comentario fallaba; el botón *Quitar producto* no hacía nada; ahora se rechaza una venta sin productos.
+- **Permisos por rol**: los permisos se comparaban solo por el texto de la opción, así que *Ventas* de Operaciones y
+  *Ventas* de Consultas compartían permiso, y las opciones con nombre distinto en la base quedaban siempre
+  deshabilitadas. Ahora se comparan por módulo y opción, sin distinguir tildes ni mayúsculas, y la tabla de menús
+  coincide con el menú real de la aplicación.
+- **Datos de Empresa** abría el formulario de nuevo cliente; ahora abre y guarda los datos de la empresa.
+- **Categorías y empleados nuevos** fallaban con *duplicate key*: las secuencias del respaldo de 2017 estaban atrasadas
+  y algunas tablas no tenían valor por defecto en `estado`.
+- **Opciones sin implementar ocultas**: Reportes, Actualización de precios, Exportar e Importar desde Excel no tenían
+  ninguna acción programada; se ocultan hasta implementarlas para no mostrar menús que no hacen nada.
+
 ### Experiencia de uso
 - **Apariencia moderna** con FlatLaf (tema claro u oscuro) en lugar de Nimbus, con escalado correcto en pantallas
   de alta densidad, sin modificar los formularios.
@@ -91,6 +127,9 @@ El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
   (antes la interfaz podía quedar congelada indefinidamente).
 
 ## Verificación automática
-`.github/workflows/escritorio.yml` compila con JDK 21 y arma la base con los tres scripts en PostgreSQL 16,
-comprobando con `src/modelo/bd_verificacion.sql` el login, la migración MD5 → bcrypt, `cargarpermisos()` y
-`obtenermovimientos()`. El JAR queda como artefacto descargable de cada ejecución.
+`.github/workflows/escritorio.yml` compila con JDK 21 y arma la base con los cuatro scripts en PostgreSQL 16
+(aplicándolos dos veces para comprobar que son idempotentes y que no se revierten entre sí). Después,
+`src/modelo/bd_verificacion.sql` comprueba el login y la migración MD5 → bcrypt, los 14/44/262 de la división
+territorial, el alta y la edición de clientes con distrito y teléfonos, una venta con tipo de documento y descuento de
+inventario, el rechazo de una venta vacía, el alta de categorías y que todos los menús tengan permiso por rol.
+El JAR queda como artefacto descargable de cada ejecución.

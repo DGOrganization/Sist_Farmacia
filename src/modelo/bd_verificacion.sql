@@ -23,3 +23,91 @@ BEGIN
     PERFORM * FROM obtenermovimientos();
     RAISE NOTICE 'Verificación correcta (usuario de prueba: %)', u;
 END $$;
+
+-- División territorial vigente desde el 1 de mayo de 2024 (bd_SistFarmaciaDistritos.sql).
+DO $$
+DECLARE
+    deptos int; munis int; dists int;
+    cliente int; persona int; distrito int; tel int;
+BEGIN
+    SELECT count(*) INTO deptos FROM departamentos;
+    SELECT count(*) INTO munis FROM municipios;
+    SELECT count(*) INTO dists FROM distritos;
+    IF (deptos, munis, dists) <> (14, 44, 262) THEN
+        RAISE EXCEPTION 'División territorial incorrecta: % departamentos, % municipios, % distritos', deptos, munis, dists;
+    END IF;
+    IF EXISTS (SELECT 1 FROM departamentos d WHERE NOT EXISTS (SELECT 1 FROM municipios m WHERE m.iddepartamento = d.id)) THEN
+        RAISE EXCEPTION 'Hay departamentos sin municipios';
+    END IF;
+    IF EXISTS (SELECT 1 FROM personas WHERE iddistrito IS NULL) THEN
+        RAISE EXCEPTION 'Hay personas sin distrito tras la migración';
+    END IF;
+    IF EXISTS (SELECT 1 FROM personas p JOIN distritos x ON x.id = p.iddistrito WHERE p.idmunicipio <> x.idmunicipio) THEN
+        RAISE EXCEPTION 'El municipio de alguna persona no corresponde a su distrito';
+    END IF;
+    IF (SELECT count(*) FROM obtenerdivisionterritorial()) <> 262 THEN
+        RAISE EXCEPTION 'obtenerdivisionterritorial() no devuelve los 262 distritos';
+    END IF;
+
+    -- Alta de cliente sin teléfonos (antes fallaba por numero NOT NULL) y con distrito.
+    SELECT x.id INTO distrito FROM distritos x JOIN municipios m ON m.id = x.idmunicipio
+    WHERE x.nombre = 'Mejicanos' AND m.nombre = 'San Salvador Centro';
+    PERFORM registrarcliente('Verificacion', 'Cliente', 'CI', NULL, NULL, 'F', NULL, 'Dirección', NULL, distrito,
+        '[{"cod":0,"num":null,"tip":"Casa"},{"cod":0,"num":"7777-8888","tip":"Celular"}]');
+    SELECT c.id, p.id INTO cliente, persona FROM clientes c JOIN personas p ON p.id = c.idpersona WHERE p.nombre = 'Verificacion';
+    IF (SELECT m.nombre FROM personas p JOIN municipios m ON m.id = p.idmunicipio WHERE p.id = persona) <> 'San Salvador Centro' THEN
+        RAISE EXCEPTION 'El trigger no derivó el municipio desde el distrito';
+    END IF;
+    IF (SELECT count(*) FROM telefonos WHERE idpersona = persona) <> 1 THEN
+        RAISE EXCEPTION 'registrarcliente guardó teléfonos vacíos';
+    END IF;
+
+    -- Edición: el teléfono existente se actualiza por código (no se duplica) o se desactiva si queda vacío.
+    SELECT id INTO tel FROM telefonos WHERE idpersona = persona;
+    SELECT x.id INTO distrito FROM distritos x WHERE x.nombre = 'Santa Ana' LIMIT 1;
+    PERFORM editarcliente(cliente, 'Verificacion', 'Cliente', 'CI', NULL, NULL, 'F', NULL, 'Dirección', NULL, distrito,
+        json_build_array(json_build_object('cod', tel, 'num', NULL, 'tip', 'Celular'),
+                         json_build_object('cod', 0, 'num', '2222-1111', 'tip', 'Casa')));
+    IF (SELECT string_agg(tipo || ':' || estado, ' ' ORDER BY tipo) FROM telefonos WHERE idpersona = persona) <> 'Casa:true Celular:false' THEN
+        RAISE EXCEPTION 'editarcliente no actualizó los teléfonos por código';
+    END IF;
+    IF (SELECT idmunicipio FROM personas WHERE id = persona) <> (SELECT idmunicipio FROM distritos WHERE id = distrito) THEN
+        RAISE EXCEPTION 'Al cambiar de distrito no se actualizó el municipio';
+    END IF;
+    RAISE NOTICE 'División territorial correcta: % / % / %', deptos, munis, dists;
+END $$;
+
+-- Ventas con tipo de documento, categorías y menús (bd_SistFarmaciaMejoras.sql).
+DO $$
+DECLARE
+    inv int; antes numeric; venta int;
+BEGIN
+    SELECT id, stock INTO inv, antes FROM inventario WHERE estado ORDER BY id LIMIT 1;
+    PERFORM registrarventa(1, 1, 3.39, 1.61, NULL, 'TRES 39/100', json_build_array(json_build_object(
+        'idinv', inv, 'cant', 2, 'unidad', (SELECT idunidad FROM inventario WHERE id = inv), 'precio', 1.5, 'imp', 3, 'descpor', 0)),
+        3.00, 0.39, 'CF-CI', 3);
+    SELECT id INTO venta FROM ventas WHERE nfactura = 'CF-CI';
+    IF (SELECT idtipoventa FROM ventas WHERE id = venta) <> 3 THEN RAISE EXCEPTION 'La venta no guardó su tipo de documento'; END IF;
+    IF (SELECT stock FROM inventario WHERE id = inv) <> antes - 2 THEN RAISE EXCEPTION 'La venta no descontó el inventario'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM obtenerventas() WHERE cod = venta AND tipo = 3) THEN
+        RAISE EXCEPTION 'obtenerventas() no devuelve el tipo de la venta';
+    END IF;
+    BEGIN
+        PERFORM registrarventa(1, 1, 0, 0, NULL, '', '[]', 0, 0, 'VACIA', 1);
+        RAISE EXCEPTION 'Se registró una venta sin productos';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'La venta no tiene productos' THEN RAISE; END IF;
+    END;
+
+    PERFORM registrarcategoria('Categoría CI');
+    IF NOT (SELECT estado FROM categorias WHERE nombre = 'Categoría CI') THEN RAISE EXCEPTION 'La categoría nueva quedó inactiva'; END IF;
+
+    IF EXISTS (SELECT 1 FROM admin_niveles n CROSS JOIN admin_menus m
+               WHERE NOT EXISTS (SELECT 1 FROM admin_permisos p WHERE p.idnivel = n.id AND p.idmenu = m.id)) THEN
+        RAISE EXCEPTION 'Hay menús sin fila de permiso para algún rol';
+    END IF;
+    IF (SELECT count(*) FROM obtenermenus()) <> (SELECT count(*) FROM admin_menus) THEN
+        RAISE EXCEPTION 'obtenermenus() no devuelve todos los menús';
+    END IF;
+    RAISE NOTICE 'Ventas, categorías y menús correctos';
+END $$;

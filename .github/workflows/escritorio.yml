@@ -68,5 +68,14 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaMejoras.sql
           psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaMejoras.sql
-      - name: Verificar login, migración de claves y funciones
+      - name: Aplicar división territorial 2024 (dos veces, debe ser idempotente)
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaDistritos.sql
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaDistritos.sql
+      - name: Reaplicar funciones, mejoras y distritos (no deben revertirse entre sí)
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaFunciones.sql
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaMejoras.sql
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaDistritos.sql
+      - name: Verificar login, distritos, clientes, ventas y menús
         run: psql -v ON_ERROR_STOP=1 -f src/modelo/bd_verificacion.sql
