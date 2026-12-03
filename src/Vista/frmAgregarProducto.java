@@ -5,7 +5,7 @@
  */
 package Vista;
 
-import com.sun.glass.events.KeyEvent;
+import java.awt.event.KeyEvent;
 import configuracion.Gestionar;
 import controlador.Categoria_controlador;
 import controlador.Inventario_controlador;

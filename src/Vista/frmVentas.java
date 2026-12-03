@@ -53,7 +53,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
         controlador = new Venta_controlador();
         clienteActual = new Cliente();    
         ActionListener updateClockAction = (ActionEvent e) -> {
-            Locale local = new Locale("es", "SV");
+            Locale local = Locale.of("es", "SV");
             SimpleDateFormat formateador = new SimpleDateFormat("dd 'de' MMMM 'de' yyyy - hh:mm:ss a", local);
             lblReloj.setText(formateador.format(new Date()).trim()); 
         };
@@ -96,7 +96,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
                     descuento = descuento.divide(new BigDecimal(100));
                     importe = importe.add(subtotal);
                     descuento = descuento.multiply(importe);
-                    importe = importe.subtract(descuento).setScale(2, BigDecimal.ROUND_HALF_UP);
+                    importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
                     modelo.setValueAt(importe, fila, 4);
                 }*/
                 
@@ -160,7 +160,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
             descuento = descuento.divide(new BigDecimal(100));
             importe = importe.add(subtotal);
             descuento = descuento.multiply(importe);
-            importe = importe.subtract(descuento).setScale(2, BigDecimal.ROUND_HALF_UP);
+            importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
             modelo.setValueAt(importe, fila, 4);
             jTableDetalleVenta.setModel(modelo);
             calcularTotal();
@@ -183,7 +183,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
             descuento = descuento.divide(new BigDecimal(100));
             importe = importe.add(subtotal);
             descuento = descuento.multiply(importe);
-            importe = importe.subtract(descuento).setScale(2, BigDecimal.ROUND_HALF_UP);
+            importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
             modelo.setValueAt(importe, fila, 4);
             jTableDetalleVenta.setModel(modelo);
             calcularTotal();
@@ -203,7 +203,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
             descuento = descuento.divide(new BigDecimal(100));
             importe = importe.add(subtotal);
             descuento = descuento.multiply(importe);
-            importe = importe.subtract(descuento).setScale(2, BigDecimal.ROUND_HALF_UP);
+            importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
             modelo.setValueAt(importe, fila, 4);
             jTableDetalleVenta.setModel(modelo);
             calcularTotal();

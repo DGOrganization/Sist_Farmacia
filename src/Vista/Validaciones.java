@@ -467,14 +467,16 @@ public class Validaciones {
     
     public boolean validarFechas(JDateChooser dc){
         boolean exito = false;
-        Date validar = new Date();
         if (dc != null) {
             if (((JTextField) dc.getDateEditor().getUiComponent()).getText().equals("")) {
                 JOptionPane.showMessageDialog(dc,
                         "Debes poner la fecha", "Sistema de Compras y Ventas - Validaciones",
                         JOptionPane.ERROR_MESSAGE);
             } else {
-                long validarFecha = validar.getYear() - dc.getDate().getYear();
+                // Edad exacta (antes se restaban solo los años y alguien de 17 podía pasar como de 18).
+                long validarFecha = java.time.Period.between(
+                        dc.getDate().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                        java.time.LocalDate.now()).getYears();
                 if (validarFecha < 18) {
                     JOptionPane.showMessageDialog(dc,
                             "No deberias venderle algo a un menor de 18 años",

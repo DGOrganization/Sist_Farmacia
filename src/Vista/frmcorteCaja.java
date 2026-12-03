@@ -430,7 +430,7 @@ public class frmcorteCaja extends javax.swing.JInternalFrame {
         // TODO add your handling code here:
         Frame f = JOptionPane.getFrameForComponent(this);
         frmCerrarCaja dialog = new frmCerrarCaja(f, true);
-        dialog.show();
+        dialog.setVisible(true);
     }//GEN-LAST:event_btnCerrarCajaActionPerformed
 
 

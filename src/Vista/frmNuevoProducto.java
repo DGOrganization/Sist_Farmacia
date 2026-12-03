@@ -866,12 +866,12 @@ public class frmNuevoProducto extends javax.swing.JDialog {
             }
             if (!isEditar()) {
                 List<Precio> precios = new ArrayList<>();
-                precios.add(new Precio(0, new BigDecimal(txtPrecio1.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Venta 1", true));
-                precios.add(new Precio(0, new BigDecimal(txtPrecio2.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Venta 2", true));
-                precios.add(new Precio(0, new BigDecimal(txtPrecio3.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Venta Caja", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo1.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Mayoreo 1", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo2.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Mayoreo 2", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo3.getText()).setScale(2, BigDecimal.ROUND_DOWN), "Mayoreo Caja", true));
+                precios.add(new Precio(0, new BigDecimal(txtPrecio1.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta 1", true));
+                precios.add(new Precio(0, new BigDecimal(txtPrecio2.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta 2", true));
+                precios.add(new Precio(0, new BigDecimal(txtPrecio3.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta Caja", true));
+                precios.add(new Precio(0, new BigDecimal(txtMayoreo1.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo 1", true));
+                precios.add(new Precio(0, new BigDecimal(txtMayoreo2.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo 2", true));
+                precios.add(new Precio(0, new BigDecimal(txtMayoreo3.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo Caja", true));
                 List<Inventario> compatibles = new ArrayList<>();
                 for (int i = 0; i < jtCompatibles.getRowCount(); i++) {
                     Inventario compatible = (Inventario) jtCompatibles.getValueAt(i, 0);

@@ -39,7 +39,7 @@ public class frmPagoVenta extends javax.swing.JDialog {
         try{
             if (txtPago.getText().isEmpty() == false) {
                 pago = new BigDecimal(txtPago.getText());
-                cambio = pago.subtract(total).setScale(2, BigDecimal.ROUND_HALF_UP);
+                cambio = pago.subtract(total).setScale(2, java.math.RoundingMode.HALF_UP);
             }
         }catch (Exception ex){
             System.err.println("Error : " + ex.getMessage());

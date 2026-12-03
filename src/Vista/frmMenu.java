@@ -41,7 +41,7 @@ public class frmMenu extends javax.swing.JFrame {
         setTitle(new configuracion.Gestionar().Leer("Empresa","nombre"));
         validar.iniciarSesion(usuarioActual, jmbPrincipal.getSubElements());
         ActionListener updateClockAction = (ActionEvent e) -> {
-            Locale local = new Locale("es", "SV");
+            Locale local = Locale.of("es", "SV");
             SimpleDateFormat formateador = new SimpleDateFormat("dd 'de' MMMM 'de' yyyy - hh:mm:ss a", local);
             lblReloj.setText(formateador.format(new Date()).trim()); 
         };

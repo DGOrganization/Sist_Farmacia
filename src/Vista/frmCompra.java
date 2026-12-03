@@ -49,7 +49,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
         modelo.setColumnIdentifiers(columnas);
         jTableDetalleCompra.setModel(modelo);
         ActionListener updateClockAction = (ActionEvent e) -> {
-            Locale local = new Locale("es", "SV");
+            Locale local = Locale.of("es", "SV");
             SimpleDateFormat formateador = new SimpleDateFormat("dd-MM-yyyy - hh:mm:ss a", local);
             txtFecha.setText(formateador.format(new Date()).trim()); 
         };
