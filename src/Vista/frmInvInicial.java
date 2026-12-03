@@ -5,7 +5,23 @@
  */
 package Vista;
 
+import configuracion.Gestionar;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.swing.JOptionPane;
+import javax.swing.table.DefaultTableModel;
+import modelo.Inventario_modelo;
+
 /**
+ * Inventario inicial / conteo físico: se cargan todos los productos con su
+ * existencia según el sistema, se escribe lo que realmente hay en estantes y
+ * al finalizar se ajustan solo los productos cuyo conteo difiere.
+ * Los productos que se dejan sin contar no se tocan.
+ *
  *
  * @author Gerard
  */
@@ -16,6 +32,163 @@ public class frmInvInicial extends javax.swing.JInternalFrame {
      */
     public frmInvInicial() {
         initComponents();
+        setTitle(TITULO);
+        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[]{"Categoría", "Localización (bodega)"}));
+        btnBuscar.setToolTipText("Busca el código escrito y pasa a contar ese producto");
+        btnIniciar.setToolTipText("Carga los productos para comenzar el conteo");
+        btnFinalizar.setToolTipText("Ajusta las existencias con lo contado");
+        btnCancelar.setToolTipText("Descarta el conteo");
+        jTextField1.setToolTipText("Escriba o escanee el código y presione Enter");
+        jTextField1.addActionListener(e -> buscar());
+        jTable1.setRowHeight(24);
+        jTable1.setSurrendersFocusOnKeystroke(true);
+        jTable1.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
+        limpiar();
+    }
+
+    private static final String TITULO = "Inventario inicial (conteo físico)";
+    private static final int COL_CODIGO = 0, COL_SISTEMA = 5, COL_CONTEO = 6, COL_DIFERENCIA = 7;
+    /** Código de inventario de cada fila del modelo. */
+    private final List<Integer> codigos = new ArrayList<>();
+    private DefaultTableModel modelo;
+
+    private void limpiar() {
+        codigos.clear();
+        modelo = new DefaultTableModel(new String[]{"Código", "Producto", "Categoría", "Bodega", "Unidad",
+            "Existencia", "Conteo", "Diferencia"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int c) { return c == COL_CONTEO; }
+            @Override
+            public Class<?> getColumnClass(int c) {
+                return c >= COL_SISTEMA ? BigDecimal.class : String.class;
+            }
+            @Override
+            public void setValueAt(Object v, int f, int c) {
+                super.setValueAt(v, f, c);
+                if (c == COL_CONTEO) {
+                    BigDecimal sistema = (BigDecimal) getValueAt(f, COL_SISTEMA);
+                    super.setValueAt(v == null ? null : ((BigDecimal) v).subtract(sistema), f, COL_DIFERENCIA);
+                    resumen();
+                }
+            }
+        };
+        jTable1.setModel(modelo);
+        jTable1.setAutoCreateRowSorter(true);
+        jTable1.getColumnModel().getColumn(1).setPreferredWidth(220);
+        estado(false);
+        resumen();
+    }
+
+    private void estado(boolean contando) {
+        btnIniciar.setEnabled(!contando);
+        jComboBox1.setEnabled(!contando);
+        btnBuscar.setEnabled(contando);
+        jTextField1.setEnabled(contando);
+        btnFinalizar.setEnabled(contando);
+        btnCancelar.setEnabled(contando);
+    }
+
+    /** Lo contado hasta ahora: {codinv -> cantidad}. */
+    private Map<Integer, BigDecimal> contados() {
+        if (jTable1.isEditing()) jTable1.getCellEditor().stopCellEditing();
+        Map<Integer, BigDecimal> m = new LinkedHashMap<>();
+        for (int i = 0; i < modelo.getRowCount(); i++) {
+            Object v = modelo.getValueAt(i, COL_CONTEO);
+            if (v != null) m.put(codigos.get(i), (BigDecimal) v);
+        }
+        return m;
+    }
+
+    private int conDiferencia() {
+        int n = 0;
+        for (int i = 0; i < modelo.getRowCount(); i++) {
+            Object d = modelo.getValueAt(i, COL_DIFERENCIA);
+            if (d != null && ((BigDecimal) d).signum() != 0) n++;
+        }
+        return n;
+    }
+
+    private void resumen() {
+        if (modelo == null || modelo.getRowCount() == 0) {
+            setTitle(TITULO);
+            return;
+        }
+        int contados = 0;
+        for (int i = 0; i < modelo.getRowCount(); i++) {
+            if (modelo.getValueAt(i, COL_CONTEO) != null) contados++;
+        }
+        setTitle(TITULO + " - contados " + contados + " de " + modelo.getRowCount()
+                + ", con diferencia " + conDiferencia());
+    }
+
+    private void iniciar() {
+        limpiar();
+        String orden = jComboBox1.getSelectedIndex() == 1 ? "localizacion" : "categoria";
+        List<Object[]> filas = new Inventario_modelo().ListarConteo(orden);
+        if (filas.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No hay productos en el inventario",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        for (Object[] f : filas) {
+            codigos.add((Integer) f[0]);
+            modelo.addRow(new Object[]{f[1], f[2], f[3], f[4], f[5], f[6], null, null});
+        }
+        estado(true);
+        resumen();
+        jTextField1.requestFocusInWindow();
+    }
+
+    /** Busca el código y deja la celda "Conteo" de ese producto lista para escribir. */
+    private void buscar() {
+        String codigo = jTextField1.getText().trim();
+        if (codigo.isEmpty()) return;
+        for (int i = 0; i < jTable1.getRowCount(); i++) {
+            if (codigo.equalsIgnoreCase(String.valueOf(jTable1.getValueAt(i, COL_CODIGO)))) {
+                jTable1.setRowSelectionInterval(i, i);
+                jTable1.scrollRectToVisible(jTable1.getCellRect(i, COL_CONTEO, true));
+                jTable1.editCellAt(i, COL_CONTEO);
+                java.awt.Component editor = jTable1.getEditorComponent();
+                if (editor != null) {
+                    editor.requestFocusInWindow();
+                    if (editor instanceof javax.swing.text.JTextComponent) ((javax.swing.text.JTextComponent) editor).selectAll();
+                }
+                jTextField1.setText("");
+                return;
+            }
+        }
+        JOptionPane.showMessageDialog(this, "No se encontró el código " + codigo,
+                new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+        jTextField1.selectAll();
+    }
+
+    private void finalizar() {
+        Map<Integer, BigDecimal> conteo = contados();
+        if (conteo.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escriba la cantidad contada en la columna \"Conteo\" de al menos un producto",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        for (BigDecimal b : conteo.values()) {
+            if (b.signum() < 0) {
+                JOptionPane.showMessageDialog(this, "El conteo no puede ser negativo",
+                        new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+        }
+        String motivo = (String) JOptionPane.showInputDialog(this,
+                "Se contaron " + conteo.size() + " productos; " + conDiferencia() + " tienen diferencia.\n"
+                + "Los productos sin contar no se modifican.\n\nMotivo del ajuste:",
+                "Finalizar conteo", JOptionPane.QUESTION_MESSAGE, null, null,
+                "Conteo físico " + new SimpleDateFormat("dd/MM/yyyy").format(new java.util.Date()));
+        if (motivo == null) return;
+        int empleado = frmMenu.usuarioActual.getEmpleado().getId();
+        int n = new Inventario_modelo().RegistrarConteo(this, empleado, conteo, motivo);
+        if (n >= 0) {
+            JOptionPane.showMessageDialog(this, "Conteo registrado: " + n + " productos ajustados",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.INFORMATION_MESSAGE);
+            limpiar();
+        }
     }
 
     /**
@@ -185,19 +358,22 @@ public class frmInvInicial extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnBuscarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnBuscarActionPerformed
-        // TODO add your handling code here:
+        buscar();
     }//GEN-LAST:event_btnBuscarActionPerformed
 
     private void btnIniciarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnIniciarActionPerformed
-        // TODO add your handling code here:
+        iniciar();
     }//GEN-LAST:event_btnIniciarActionPerformed
 
     private void btnCancelarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelarActionPerformed
-        // TODO add your handling code here:
+        if (contados().isEmpty() || JOptionPane.showConfirmDialog(this, "¿Descartar lo contado?",
+                new Gestionar().Leer("Empresa", "nombre"), JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+            limpiar();
+        }
     }//GEN-LAST:event_btnCancelarActionPerformed
 
     private void btnFinalizarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnFinalizarActionPerformed
-        // TODO add your handling code here:
+        finalizar();
     }//GEN-LAST:event_btnFinalizarActionPerformed
 
 

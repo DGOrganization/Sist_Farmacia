@@ -84,13 +84,8 @@ public class Categoria_modelo {
             cmd.setString(1, pCategoria.getNombre());
             exito = cmd.execute();
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            // Reglas del negocio (nombre repetido, categoría con productos) se muestran como aviso.
+            Errores.mostrar(null, ex);
         }
         return exito;
     }
@@ -104,13 +99,8 @@ public class Categoria_modelo {
             cmd.setInt(2, pCategoria.getId());
             exito = cmd.execute();
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            // Reglas del negocio (nombre repetido, categoría con productos) se muestran como aviso.
+            Errores.mostrar(null, ex);
         }
         return exito;
     }
@@ -123,14 +113,43 @@ public class Categoria_modelo {
             cmd.setInt(1, pCategoria.getId());
             exito = cmd.execute();
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            // Reglas del negocio (nombre repetido, categoría con productos) se muestran como aviso.
+            Errores.mostrar(null, ex);
         }
         return exito;
+    }
+
+    /** Categorías activas con la cantidad de productos de cada una: {Categoria, Integer}. */
+    public List<Object[]> ListarConProductos() {
+        List<Object[]> lista = new ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenercategoriasproductos() }");
+             ResultSet r = cmd.executeQuery()) {
+            while (r.next()) {
+                Categoria c = new Categoria();
+                c.setId(r.getInt("cod"));
+                c.setNombre(r.getString("nombre"));
+                c.setEstado(true);
+                lista.add(new Object[]{c, r.getInt("productos")});
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
+
+    /** Pasa todos los productos de una categoría a otra; devuelve cuántos se movieron o -1 si falló. */
+    public int MoverProductos(java.awt.Component padre, Categoria origen, Categoria destino) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call movercategoria(?, ?) }")) {
+            cmd.setInt(1, origen.getId());
+            cmd.setInt(2, destino.getId());
+            try (ResultSet r = cmd.executeQuery()) {
+                return r.next() ? r.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return -1;
+        }
     }
 }

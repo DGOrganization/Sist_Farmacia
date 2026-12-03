@@ -5,7 +5,32 @@
  */
 package Vista;
 
+import configuracion.Gestionar;
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import javax.swing.BorderFactory;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.RowFilter;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import modelo.Compra_modelo;
+
 /**
+ * Consulta de compras: filtro por fechas, estado y texto; detalle de los
+ * productos de una compra y anulación (devuelve la mercadería al proveedor).
+ *
  *
  * @author Gerard
  */
@@ -16,6 +41,157 @@ public class frmConsultarCompras extends javax.swing.JInternalFrame {
      */
     public frmConsultarCompras() {
         initComponents();
+        setTitle("Consulta de compras");
+        btnDetalle.setToolTipText("Muestra los productos de la compra seleccionada");
+        btnAnular.setText("Anular Compra");
+        btnAnular.setToolTipText("Anula la compra seleccionada y retira sus productos de las existencias");
+        txtBusqueda.setToolTipText("Factura, proveedor o usuario");
+        jtVentas.setRowHeight(22);
+        jtVentas.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        jtVentas.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) verDetalle();
+            }
+        });
+        txtBusqueda.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+        });
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.MONTH, -1);
+        jdcInicio.setDate(c.getTime());
+        jdcFinal.setDate(new Date());
+        listo = true;
+        cargar();
+    }
+
+    private boolean listo = false;
+    private List<Object[]> compras = new ArrayList<>();
+    /** Fila de "compras" que corresponde a cada fila del modelo de la tabla. */
+    private final List<Object[]> visibles = new ArrayList<>();
+    private static final SimpleDateFormat FECHA = new SimpleDateFormat("dd/MM/yyyy hh:mm a");
+
+    private void cargar() {
+        compras = new Compra_modelo().Listar();
+        mostrar();
+    }
+
+    private static Date dia(Date d, int sumar) {
+        Calendar c = Calendar.getInstance();
+        c.setTime(d);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        c.add(Calendar.DAY_OF_MONTH, sumar);
+        return c.getTime();
+    }
+
+    private void mostrar() {
+        if (!listo) return;
+        Date desde = jdcInicio.getDate() == null ? null : dia(jdcInicio.getDate(), 0);
+        Date hasta = jdcFinal.getDate() == null ? null : dia(jdcFinal.getDate(), 1);
+        int estado = cboEstado.getSelectedIndex(); // 0 todos, 1 vigentes, 2 anuladas
+        DefaultTableModel m = new DefaultTableModel(new String[]{"Fecha", "N° Factura", "Proveedor", "Usuario",
+            "Productos", "Total", "Estado"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int c) { return false; }
+            @Override
+            public Class<?> getColumnClass(int c) {
+                return c == 4 ? Integer.class : c == 5 ? BigDecimal.class : String.class;
+            }
+        };
+        visibles.clear();
+        for (Object[] c : compras) {
+            Timestamp f = (Timestamp) c[2];
+            boolean activa = (Boolean) c[6];
+            if (desde != null && f.before(desde)) continue;
+            if (hasta != null && !f.before(hasta)) continue;
+            if ((estado == 1 && !activa) || (estado == 2 && activa)) continue;
+            visibles.add(c);
+            m.addRow(new Object[]{FECHA.format(f), c[1], c[3], c[4], c[7], c[5], activa ? "Vigente" : "Anulada"});
+        }
+        jtVentas.setModel(m);
+        jtVentas.setRowSorter(new TableRowSorter<>(m));
+        jtVentas.getColumnModel().getColumn(0).setPreferredWidth(140);
+        jtVentas.getColumnModel().getColumn(2).setPreferredWidth(200);
+        filtrar();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void filtrar() {
+        if (!(jtVentas.getRowSorter() instanceof TableRowSorter)) return;
+        String t = txtBusqueda.getText().trim();
+        ((TableRowSorter<DefaultTableModel>) jtVentas.getRowSorter()).setRowFilter(t.isEmpty() ? null
+                : RowFilter.regexFilter("(?iu)" + java.util.regex.Pattern.quote(t), 1, 2, 3));
+    }
+
+    private Object[] seleccionada() {
+        int fila = jtVentas.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Seleccione una compra de la lista",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return visibles.get(jtVentas.convertRowIndexToModel(fila));
+    }
+
+    private void verDetalle() {
+        Object[] c = seleccionada();
+        if (c == null) return;
+        DefaultTableModel m = new DefaultTableModel(new String[]{"Código", "Producto", "Unidad", "Cantidad",
+            "Costo unitario", "Importe"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int col) { return false; }
+            @Override
+            public Class<?> getColumnClass(int col) { return col >= 3 ? BigDecimal.class : String.class; }
+        };
+        new Compra_modelo().Detalle((Long) c[0]).forEach(m::addRow);
+        JTable tabla = new JTable(m);
+        tabla.setRowHeight(22);
+        tabla.getColumnModel().getColumn(1).setPreferredWidth(240);
+        boolean activa = (Boolean) c[6];
+        String encabezado = "<html><b>Factura:</b> " + c[1] + " &nbsp; <b>Proveedor:</b> " + c[3]
+                + "<br><b>Fecha:</b> " + FECHA.format((Timestamp) c[2]) + " &nbsp; <b>Registró:</b> " + c[4]
+                + "<br><b>Total:</b> $" + c[5] + " &nbsp; <b>Estado:</b> " + (activa ? "Vigente" : "Anulada")
+                + (activa || c[8] == null ? "" : " (" + c[8] + ")") + "</html>";
+        JLabel cabecera = new JLabel(encabezado);
+        cabecera.setFont(cabecera.getFont().deriveFont(Font.PLAIN, 13f));
+        cabecera.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        JDialog d = new JDialog(JOptionPane.getFrameForComponent(this), "Detalle de compra " + c[1], true);
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(cabecera, BorderLayout.NORTH);
+        p.add(new JScrollPane(tabla), BorderLayout.CENTER);
+        d.setContentPane(p);
+        d.setSize(720, 380);
+        d.setLocationRelativeTo(this);
+        d.setVisible(true);
+    }
+
+    private void anular() {
+        Object[] c = seleccionada();
+        if (c == null) return;
+        String empresa = new Gestionar().Leer("Empresa", "nombre");
+        if (!(Boolean) c[6]) {
+            JOptionPane.showMessageDialog(this, "La compra " + c[1] + " ya está anulada", empresa,
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String motivo = JOptionPane.showInputDialog(this, "Se anulará la factura " + c[1] + " de " + c[3]
+                + " por $" + c[5] + ".\nSus productos se retirarán de las existencias.\n\nMotivo de la anulación:",
+                "Anular compra", JOptionPane.WARNING_MESSAGE);
+        if (motivo == null) return;
+        if (motivo.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escriba el motivo de la anulación", empresa, JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int empleado = frmMenu.usuarioActual.getEmpleado().getId();
+        if (new Compra_modelo().Anular(this, (Long) c[0], empleado, motivo.trim())) {
+            JOptionPane.showMessageDialog(this, "Compra anulada", empresa, JOptionPane.INFORMATION_MESSAGE);
+            cargar();
+        }
     }
 
     /**
@@ -216,23 +392,23 @@ public class frmConsultarCompras extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnDetalleActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnDetalleActionPerformed
-        // TODO add your handling code here:
+        verDetalle();
     }//GEN-LAST:event_btnDetalleActionPerformed
 
     private void btnAnularActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAnularActionPerformed
-        // TODO add your handling code here:
+        anular();
     }//GEN-LAST:event_btnAnularActionPerformed
 
     private void jdcInicioPropertyChange(java.beans.PropertyChangeEvent evt) {//GEN-FIRST:event_jdcInicioPropertyChange
-        // TODO add your handling code here:
+        if ("date".equals(evt.getPropertyName())) mostrar();
     }//GEN-LAST:event_jdcInicioPropertyChange
 
     private void jdcFinalPropertyChange(java.beans.PropertyChangeEvent evt) {//GEN-FIRST:event_jdcFinalPropertyChange
-        // TODO add your handling code here:
+        if ("date".equals(evt.getPropertyName())) mostrar();
     }//GEN-LAST:event_jdcFinalPropertyChange
 
     private void cboEstadoItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboEstadoItemStateChanged
-        // TODO add your handling code here:
+        if (evt.getStateChange() == java.awt.event.ItemEvent.SELECTED) mostrar();
     }//GEN-LAST:event_cboEstadoItemStateChanged
 
 

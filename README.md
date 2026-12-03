@@ -24,7 +24,7 @@ Ejecutar, en este orden, sobre una base vacía (`db_farmacia`) con un usuario ad
 |---|---|
 | `src/modelo/bd_SistFarmaciaRespaldo.sql` | Esquema y datos (respaldo de abril de 2017). |
 | `src/modelo/bd_SistFarmaciaFunciones.sql` | Funciones actualizadas después del respaldo. |
-| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final y numeración de documentos. Idempotente. |
+| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final, numeración de documentos, usuarios, ajustes de inventario, compras y unidades. Idempotente. |
 | `src/modelo/bd_SistFarmaciaDistritos.sql` | División territorial vigente (14 departamentos, 44 municipios, 262 distritos) y migración de las direcciones. Idempotente. |
 
 ```bash
@@ -36,7 +36,7 @@ psql -d db_farmacia -f src/modelo/bd_SistFarmaciaDistritos.sql
 ```
 
 **Actualizar una base ya instalada** (por ejemplo, la creada con una versión anterior de esta rama): basta con volver a
-ejecutar los dos últimos scripts (las funciones de caja, consumidor final y numeración están en el de Mejoras). Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
+ejecutar los dos últimos scripts (las funciones de caja, ventas, usuarios, inventario y compras están en el de Mejoras). Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
 empleado del municipio antiguo al distrito del mismo nombre y se detiene sin cambiar nada si alguno no tiene equivalente.
 ```bash
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
@@ -95,6 +95,37 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   tributarios deben imprimirse en los formularios autorizados por el Ministerio de Hacienda o emitirse como documento
   tributario electrónico (DTE); el formato puede ajustarse al talonario de la farmacia.
 
+## Usuarios
+- **Configuración > Usuarios** lista los usuarios con su empleado, rol y estado, con búsqueda. *Nuevo* y *Editar*
+  piden los datos del empleado (nombre, apellidos, DUI, NIT, teléfono, ubicación por distrito), el usuario, la clave y
+  el **rol** (Administrador, Cajero o los que se creen en *Roles*). Al editar, la clave se deja vacía para conservarla.
+- El nombre de usuario no se repite y la clave nueva debe tener al menos 8 caracteres (se guarda con bcrypt).
+- *Borrar* quita el acceso; el empleado se conserva inactivo porque sus ventas y compras lo siguen nombrando. No se
+  puede borrar el usuario con el que se inició sesión ni dejar el sistema sin un Administrador activo.
+
+## Inventario
+- **Operaciones > Inventario Inicial** (conteo físico): *Iniciar* carga todos los productos ordenados por categoría o por
+  bodega; se escribe lo contado en la columna *Conteo* (o se escanea el código y se pulsa Enter para ir al producto) y
+  la diferencia se calcula en vivo. *Finalizar* pide el motivo y ajusta solo los productos con diferencia; los que no
+  se contaron no cambian.
+- **Ajuste de inventario** (desde *Operaciones > Artículos > Ajustar* o *Consultas > Ajuste de Inventario > Nuevo ajuste*): entrada o
+  salida con motivo obligatorio; muestra cuánto quedará y no permite dejar la existencia en negativo.
+- **Consultas > Ajuste de Inventario**: historial de ajustes y conteos con existencia anterior, cambio, existencia
+  nueva, motivo, origen y usuario, filtrable por fechas y texto.
+- **Procesos > Ajustar Categorías**: categorías con su cantidad de productos; crear, renombrar, **mover todos los
+  productos** de una categoría a otra y borrar (solo si está vacía). No se repiten nombres.
+
+## Compras
+- **Operaciones > Compras**: al agregar un producto se piden la cantidad y el **costo unitario** (la lista sugiere los
+  precios del producto, pero el costo se escribe libremente). *Editar* (o doble clic en la fila) cambia cantidad y costo.
+  La base recalcula los importes y el total, rechaza cantidades en cero y no acepta dos veces la misma factura del
+  mismo proveedor. Cada compra suma existencias y queda en el historial de movimientos.
+- **Consultas > Compras**: lista por fechas, estado (vigentes/anuladas) y texto; *Mostrar Detalles* (o doble clic) abre
+  los productos de la compra; *Anular Compra* pide el motivo y retira de las existencias lo que la compra ingresó. Si
+  parte de lo comprado ya se vendió, la anulación se rechaza indicando el producto.
+- **Configuración > Unidades**: crear, editar y borrar unidades de medida (nombre y abreviatura); no se borra una unidad que
+  usan productos, compras o ventas.
+
 ## Qué cambió respecto de `master` (2017)
 
 ### Seguridad
@@ -152,6 +183,16 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
 - **Impresión**: la aplicación no imprimía ningún comprobante y *Configurar Impresora* solo abría el diálogo del sistema.
 - **Categorías y empleados nuevos** fallaban con *duplicate key*: las secuencias del respaldo de 2017 estaban atrasadas
   y algunas tablas no tenían valor por defecto en `estado`.
+- **Usuarios**: *Nuevo*, *Editar* y *Borrar* no hacían nada; el formulario no cargaba los roles (fallaba al leer los
+  menús de un rol sin permisos) ni la ubicación del empleado.
+- **Inventario**: *Inventario Inicial*, *Ajustar Categorías* y *Consultas > Ajuste de Inventario* tenían todos los botones
+  vacíos; el ajuste de existencias no pedía motivo, no registraba quién lo hizo y podía dejar existencias negativas.
+- **Categorías**: el diálogo se cerraba aunque la categoría no se guardara, aceptaba nombres repetidos y permitía borrar
+  categorías con productos (que desaparecían de las listas).
+- **Compras**: al elegir el precio de un producto la ventana fallaba (intentaba convertir a número el texto del precio, que incluye su tipo);
+  cancelar el cambio de cantidad cerraba con error; el botón *Editar* no hacía nada; *Consultas > Compras* no cargaba
+  nada y *Mostrar Detalles* y *Anular* estaban vacíos; se podía registrar dos veces la misma factura.
+- **Unidades**: la lista no cargaba y *Nuevo*/*Editar* no guardaban (el formulario ni siquiera pedía la abreviatura).
 - **Opciones sin implementar ocultas**: Reportes, Actualización de precios, Exportar e Importar desde Excel no tenían
   ninguna acción programada; se ocultan hasta implementarlas para no mostrar menús que no hacen nada.
 
@@ -170,5 +211,7 @@ territorial, el alta y la edición de clientes con distrito y teléfonos, una ve
 inventario, el rechazo de una venta vacía, el alta de categorías, que todos los menús tengan permiso por rol, el
 ciclo de caja (apertura, venta en el turno, entradas y salidas, anulación con devolución, resumen y cierre con
 diferencia), la venta a consumidor final, la numeración automática del ticket, el rechazo de números repetidos y el
-crédito fiscal solo para clientes con NRC, NIT y giro.
+crédito fiscal solo para clientes con NRC, NIT y giro, el alta, edición y baja de usuarios (con el último
+Administrador protegido), los ajustes y conteos de inventario sin existencias negativas, mover y borrar categorías, el
+registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado) y las unidades de medida.
 El JAR queda como artefacto descargable de cada ejecución.

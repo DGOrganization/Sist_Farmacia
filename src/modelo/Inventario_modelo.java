@@ -289,4 +289,81 @@ public class Inventario_modelo {
         }
         return exito;
     }
+
+    /**
+     * Ajuste manual de existencias. cambio positivo = entrada, negativo = salida.
+     * Devuelve la existencia nueva, o null si la base lo rechazó (ya se avisó al usuario).
+     */
+    public BigDecimal Ajustar(java.awt.Component padre, int inventario, BigDecimal cambio, String motivo, int empleado, String origen) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call ajustarinventario(?, ?, ?, ?, ?) }")) {
+            cmd.setInt(1, inventario);
+            cmd.setBigDecimal(2, cambio);
+            cmd.setString(3, motivo);
+            cmd.setInt(4, empleado);
+            cmd.setString(5, origen);
+            try (ResultSet r = cmd.executeQuery()) {
+                return r.next() ? r.getBigDecimal(1) : null;
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return null;
+        }
+    }
+
+    /** Productos para el conteo físico: {codinv, código, producto, categoría, bodega, unidad, existencia}. */
+    public List<Object[]> ListarConteo(String orden) {
+        List<Object[]> lista = new ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerinventarioconteo(?) }")) {
+            cmd.setString(1, orden);
+            try (ResultSet r = cmd.executeQuery()) {
+                while (r.next()) {
+                    lista.add(new Object[]{r.getInt("codinv"), r.getString("codigo"), r.getString("producto"),
+                        r.getString("categoria"), r.getString("bodega"), r.getString("unidad"), r.getBigDecimal("existencia")});
+                }
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
+
+    /** Aplica el conteo físico {codinv -> cantidad contada}. Devuelve cuántos productos se ajustaron, o -1. */
+    public int RegistrarConteo(java.awt.Component padre, int empleado, java.util.Map<Integer, BigDecimal> conteo, String motivo) {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        conteo.forEach((inv, cant) -> arr.put(new org.json.JSONObject().put("idinv", inv).put("cantidad", cant)));
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call registrarconteo(?, ?, ?) }")) {
+            cmd.setInt(1, empleado);
+            org.postgresql.util.PGobject json = new org.postgresql.util.PGobject();
+            json.setType("json");
+            json.setValue(arr.toString());
+            cmd.setObject(2, json);
+            cmd.setString(3, motivo);
+            try (ResultSet r = cmd.executeQuery()) {
+                return r.next() ? r.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return -1;
+        }
+    }
+
+    /** Historial de ajustes: {fecha, producto, categoría, anterior, cambio, nueva, motivo, origen, usuario}. */
+    public List<Object[]> ListarAjustes() {
+        List<Object[]> lista = new ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerajustes() }");
+             ResultSet r = cmd.executeQuery()) {
+            while (r.next()) {
+                lista.add(new Object[]{r.getTimestamp("fecha"), r.getString("producto"), r.getString("categoria"),
+                    r.getBigDecimal("anterior"), r.getBigDecimal("cambio"), r.getBigDecimal("nueva"),
+                    r.getString("motivo"), r.getString("origen"), r.getString("usuario")});
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
 }

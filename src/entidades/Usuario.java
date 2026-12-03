@@ -70,4 +70,15 @@ public class Usuario {
     public String toString() {
         return this.getEmpleado().toString();
     }
+
+    // Teléfono principal del empleado (se edita junto con el usuario).
+    private String _telefono;
+
+    public String getTelefono() {
+        return _telefono;
+    }
+
+    public void setTelefono(String telefono) {
+        this._telefono = telefono;
+    }
 }

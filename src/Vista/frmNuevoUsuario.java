@@ -27,12 +27,179 @@ public class frmNuevoUsuario extends javax.swing.JDialog {
     public frmNuevoUsuario(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        preparar();
     }
     
     public frmNuevoUsuario(javax.swing.JDialog parent, boolean modal) {
         super(parent, modal);
         initComponents();
-        this.setLocationRelativeTo(null);
+        preparar();
+    }
+
+    private final javax.swing.JComboBox<entidades.Departamento> cboDepto = new javax.swing.JComboBox<>();
+    private final javax.swing.JComboBox<entidades.Municipio> cboMunicipio = new javax.swing.JComboBox<>();
+    private final javax.swing.JComboBox<entidades.Distrito> cboDistrito = new javax.swing.JComboBox<>();
+    private boolean nuevo = true;
+    private boolean guardado;
+
+    /** Verdadero si al cerrar se guardó el usuario. */
+    public boolean isGuardado() {
+        return guardado;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void preparar() {
+        setTitle("Usuario nuevo");
+        Validaciones v = new Validaciones();
+        v.duiFormato(ftxtDUI, this);
+        v.nitFormato(ftxtNIT, this);
+        v.telefonoFormato(ftxtTelefono, this);
+        chkEstado.setSelected(true);
+        btnNivel.setVisible(false);
+        cboDepto.setName("cboDepto");
+        cboMunicipio.setName("cboMunicipio");
+        cboDistrito.setName("cboDistrito");
+        cboNivel.removeAllItems();
+        for (Nivel n : new controlador.Nivel_controlador().Obtener(false)) {
+            ((javax.swing.JComboBox) cboNivel).addItem(n);
+        }
+        new controlador.Departamento_controlador().Obtener().forEach(cboDepto::addItem);
+        cboDepto.addItemListener(e -> {
+            if (e.getStateChange() == java.awt.event.ItemEvent.SELECTED) {
+                cargarMunicipios();
+            }
+        });
+        cboMunicipio.addItemListener(e -> {
+            if (e.getStateChange() == java.awt.event.ItemEvent.SELECTED) {
+                cargarDistritos();
+            }
+        });
+        cargarMunicipios();
+
+        // Ubicación (departamento, municipio, distrito): la base la exige para todo empleado.
+        javax.swing.JPanel ubicacion = new javax.swing.JPanel(new java.awt.GridLayout(2, 3, 10, 2));
+        ubicacion.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 12, 4, 12));
+        ubicacion.add(new javax.swing.JLabel("Departamento:"));
+        ubicacion.add(new javax.swing.JLabel("Municipio:"));
+        ubicacion.add(new javax.swing.JLabel("Distrito:"));
+        ubicacion.add(cboDepto);
+        ubicacion.add(cboMunicipio);
+        ubicacion.add(cboDistrito);
+        java.awt.Container c = getContentPane();
+        c.removeAll();
+        c.setLayout(new javax.swing.BoxLayout(c, javax.swing.BoxLayout.Y_AXIS));
+        for (javax.swing.JComponent p : new javax.swing.JComponent[]{jpPersonales, ubicacion, jpUsuario, jpAcciones}) {
+            p.setAlignmentX(0f);
+            c.add(p);
+        }
+        getRootPane().setDefaultButton(btnGuardar);
+        pack();
+        setLocationRelativeTo(null);
+    }
+
+    private void cargarMunicipios() {
+        cboMunicipio.removeAllItems();
+        entidades.Departamento d = (entidades.Departamento) cboDepto.getSelectedItem();
+        if (d != null && d.getMunicipios() != null) {
+            d.getMunicipios().forEach(cboMunicipio::addItem);
+        }
+        cargarDistritos();
+    }
+
+    private void cargarDistritos() {
+        cboDistrito.removeAllItems();
+        entidades.Municipio m = (entidades.Municipio) cboMunicipio.getSelectedItem();
+        if (m != null && m.getDistritos() != null) {
+            m.getDistritos().forEach(cboDistrito::addItem);
+        }
+    }
+
+    /** Modo edición: carga los datos del usuario y su empleado. */
+    public void setUsuario(Usuario u) {
+        nuevo = false;
+        setTitle("Editar usuario " + u.getUsername());
+        txtUsuario.setText(u.getUsername());
+        txtUsuario.setEditable(false);
+        chkEstado.setSelected(u.isEstado());
+        jLabel14.setText("Clave nueva:");
+        txtContrasena.setToolTipText("Déjela vacía para conservar la clave actual");
+        txtContrasena1.setToolTipText("Déjela vacía para conservar la clave actual");
+        for (int i = 0; i < cboNivel.getItemCount(); i++) {
+            Object n = cboNivel.getItemAt(i);
+            if (n instanceof Nivel nv && u.getNivel() != null && nv.getId() == u.getNivel().getId()) {
+                cboNivel.setSelectedIndex(i);
+            }
+        }
+        Empleado e = u.getEmpleado();
+        if (e != null) {
+            txtNombre.setText(e.getNombre() == null ? "" : e.getNombre());
+            txtApellidos.setText(((e.getApellidoPaterno() == null ? "" : e.getApellidoPaterno()) + " "
+                    + (e.getApellidoMaterno() == null ? "" : e.getApellidoMaterno())).trim());
+            ftxtDUI.setText(e.getDui() == null ? "" : e.getDui());
+            ftxtNIT.setText(e.getNit() == null ? "" : e.getNit());
+            cboGenero.setSelectedIndex("F".equalsIgnoreCase(e.getSexo()) ? 1 : 0);
+            dcFechaNacimiento.setDate(e.getNacimiento());
+            txtDireccion.setText(e.getDireccion() == null ? "" : e.getDireccion());
+            txtEmail.setText(e.getEmail() == null ? "" : e.getEmail());
+            entidades.Distrito d = e.getDistrito();
+            if (d != null && d.getMunicipio() != null) {
+                cboDepto.setSelectedItem(d.getMunicipio().getDepartamento());
+                cboMunicipio.setSelectedItem(d.getMunicipio());
+                cboDistrito.setSelectedItem(d);
+            }
+        }
+        ftxtTelefono.setText(u.getTelefono() == null ? "" : u.getTelefono());
+    }
+
+    /** Texto de un campo con máscara, o vacío si no se escribió ningún dígito. */
+    private static String valor(javax.swing.JTextField campo) {
+        String t = campo.getText() == null ? "" : campo.getText().trim();
+        return t.matches(".*\\d.*") ? t : "";
+    }
+
+    private void guardar() {
+        String clave = new String(txtContrasena.getPassword());
+        String confirmar = new String(txtContrasena1.getPassword());
+        String titulo = getTitle();
+        if (!clave.equals(confirmar)) {
+            JOptionPane.showMessageDialog(this, "La clave y su confirmación no coinciden", titulo, JOptionPane.WARNING_MESSAGE);
+            txtContrasena1.requestFocus();
+            return;
+        }
+        if (nuevo && clave.length() < 8) {
+            JOptionPane.showMessageDialog(this, "La clave debe tener al menos 8 caracteres", titulo, JOptionPane.WARNING_MESSAGE);
+            txtContrasena.requestFocus();
+            return;
+        }
+        if (!(cboNivel.getSelectedItem() instanceof Nivel nivel)) {
+            JOptionPane.showMessageDialog(this, "Elija el rol del usuario", titulo, JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Empleado e = new Empleado();
+        e.setNombre(txtNombre.getText().trim());
+        String[] apellidos = txtApellidos.getText().trim().split("\\s+", 2);
+        e.setApellidoPaterno(apellidos[0]);
+        e.setApellidoMaterno(apellidos.length > 1 ? apellidos[1] : "");
+        e.setDui(valor(ftxtDUI));
+        e.setNit(valor(ftxtNIT));
+        e.setSexo(cboGenero.getSelectedIndex() == 1 ? "F" : "M");
+        e.setNacimiento(dcFechaNacimiento.getDate());
+        e.setDireccion(txtDireccion.getText().trim());
+        e.setEmail(txtEmail.getText().trim());
+        e.setDistrito((entidades.Distrito) cboDistrito.getSelectedItem());
+        Usuario u = new Usuario();
+        u.setUsername(txtUsuario.getText().trim());
+        u.setPassword(clave.isEmpty() ? null : clave);
+        u.setNivel(nivel);
+        u.setEstado(chkEstado.isSelected());
+        u.setEmpleado(e);
+        u.setTelefono(valor(ftxtTelefono));
+        if (new modelo.Usuario_modelo().Guardar(this, u, nuevo)) {
+            guardado = true;
+            JOptionPane.showMessageDialog(this, "Usuario " + u.getUsername() + (nuevo ? " creado" : " actualizado"),
+                    titulo, JOptionPane.INFORMATION_MESSAGE);
+            setVisible(false);
+        }
     }
 
 
@@ -388,7 +555,7 @@ public class frmNuevoUsuario extends javax.swing.JDialog {
     }//GEN-LAST:event_btnNivelActionPerformed
 
     private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
-        // TODO add your handling code here:
+        guardar();
     }//GEN-LAST:event_btnGuardarActionPerformed
 
     private void btnCancelarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelarActionPerformed

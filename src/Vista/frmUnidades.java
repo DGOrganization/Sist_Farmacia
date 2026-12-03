@@ -5,8 +5,13 @@
  */
 package Vista;
 
+import entidades.Unidad;
 import java.awt.Frame;
 import javax.swing.JOptionPane;
+import javax.swing.RowFilter;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import modelo.Unidad_modelo;
 
 /**
  *
@@ -19,6 +24,83 @@ public class frmUnidades extends javax.swing.JInternalFrame {
      */
     public frmUnidades() {
         initComponents();
+        jTable1.setRowHeight(24);
+        jTable1.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        jTable1.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) editar();
+            }
+        });
+        jButton3.addActionListener(e -> borrar());
+        jTextField1.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+        });
+        cargar();
+    }
+
+    private TableRowSorter<DefaultTableModel> orden;
+
+    private void cargar() {
+        DefaultTableModel m = new DefaultTableModel(new String[]{"Unidad", "Abreviatura"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int c) { return false; }
+        };
+        for (Unidad u : new Unidad_modelo().ListarUnidades()) {
+            m.addRow(new Object[]{new UnidadFila(u), u.getAbreviado()});
+        }
+        jTable1.setModel(m);
+        orden = new TableRowSorter<>(m);
+        jTable1.setRowSorter(orden);
+        filtrar();
+    }
+
+    /** Muestra solo el nombre en la tabla y conserva la unidad completa. */
+    private static final class UnidadFila {
+        final Unidad u;
+        UnidadFila(Unidad u) { this.u = u; }
+        @Override public String toString() { return u.getNombre(); }
+    }
+
+    private void filtrar() {
+        if (orden == null) return;
+        String t = jTextField1.getText().trim();
+        orden.setRowFilter(t.isEmpty() ? null : RowFilter.regexFilter("(?iu)" + java.util.regex.Pattern.quote(t)));
+    }
+
+    private Unidad seleccionada() {
+        int fila = jTable1.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Seleccione una unidad de la lista", getTitle(), JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return ((UnidadFila) jTable1.getValueAt(fila, 0)).u;
+    }
+
+    private void abrir(Unidad u) {
+        Frame f = JOptionPane.getFrameForComponent(this);
+        frmNuevaUnidad dialog = new frmNuevaUnidad(f, true);
+        if (u != null) dialog.setUnidad(u);
+        dialog.setVisible(true);
+        boolean guardado = dialog.isGuardado();
+        dialog.dispose();
+        if (guardado) cargar();
+    }
+
+    private void editar() {
+        Unidad u = seleccionada();
+        if (u != null) abrir(u);
+    }
+
+    private void borrar() {
+        Unidad u = seleccionada();
+        if (u == null) return;
+        if (JOptionPane.showConfirmDialog(this, "¿Borrar la unidad " + u.getNombre() + "?", getTitle(),
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION && new Unidad_modelo().Eliminar(this, u)) {
+            cargar();
+        }
     }
 
     /**
@@ -153,14 +235,11 @@ public class frmUnidades extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnNuevoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnNuevoActionPerformed
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmNuevaUnidad dialog = new frmNuevaUnidad(f, true);
-        dialog.setVisible(true);
+        abrir(null);
     }//GEN-LAST:event_btnNuevoActionPerformed
 
     private void btnEditarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditarActionPerformed
-        // TODO add your handling code here:
+        editar();
     }//GEN-LAST:event_btnEditarActionPerformed
 
 

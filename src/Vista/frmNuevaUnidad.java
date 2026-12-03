@@ -5,6 +5,17 @@
  */
 package Vista;
 
+import entidades.Unidad;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import javax.swing.BorderFactory;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import modelo.Unidad_modelo;
+
 /**
  *
  * @author Gerard
@@ -17,7 +28,56 @@ public class frmNuevaUnidad extends javax.swing.JDialog {
     public frmNuevaUnidad(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        setTitle("Nueva unidad de medida");
+        // Nombre + abreviatura (la tabla unidades exige ambas) y botón Guardar.
+        JPanel campos = new JPanel(new GridLayout(2, 2, 8, 8));
+        campos.setBorder(BorderFactory.createEmptyBorder(12, 12, 6, 12));
+        campos.add(jLabel1);
+        campos.add(jTextField1);
+        campos.add(new JLabel("Abreviatura:"));
+        campos.add(txtAbreviado);
+        jTextField1.setColumns(18);
+        txtAbreviado.setToolTipText("Ejemplo: Caja = Cja, Unidad = Und, Blíster = Blí");
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        acciones.add(jButton1);
+        getContentPane().removeAll();
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().add(campos, BorderLayout.CENTER);
+        getContentPane().add(acciones, BorderLayout.SOUTH);
+        jButton1.addActionListener(e -> guardar());
+        getRootPane().setDefaultButton(jButton1);
+        pack();
         this.setLocationRelativeTo(null);
+    }
+
+    private final JTextField txtAbreviado = new JTextField(8);
+    private Unidad unidad = new Unidad();
+    private boolean guardado = false;
+
+    /** Modo edición. */
+    public void setUnidad(Unidad u) {
+        unidad = u;
+        setTitle("Editar unidad de medida");
+        jTextField1.setText(u.getNombre());
+        txtAbreviado.setText(u.getAbreviado());
+    }
+
+    public boolean isGuardado() {
+        return guardado;
+    }
+
+    private void guardar() {
+        if (jTextField1.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escriba el nombre de la unidad", getTitle(), JOptionPane.WARNING_MESSAGE);
+            jTextField1.requestFocus();
+            return;
+        }
+        Unidad u = new Unidad(unidad.getId(), jTextField1.getText().trim(), txtAbreviado.getText().trim(), true);
+        int id = new Unidad_modelo().Guardar(this, u);
+        if (id > 0) {
+            guardado = true;
+            setVisible(false);
+        }
     }
 
     /**

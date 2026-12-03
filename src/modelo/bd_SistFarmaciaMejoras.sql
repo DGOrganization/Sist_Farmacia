@@ -538,3 +538,507 @@ $BODY$
 -- Número de documento asignado a una venta (el ticket se numera en la base).
 CREATE OR REPLACE FUNCTION public.numerodocumento(cod bigint) RETURNS varchar AS
 $$ SELECT nfactura FROM ventas WHERE id = cod $$ LANGUAGE sql STABLE;
+
+-- ---------------------------------------------------------------------
+-- 9. Usuarios
+--    Configuración > Usuarios no guardaba, editaba ni borraba: no existían
+--    las funciones. Cada usuario es un empleado (datos personales con su
+--    distrito) con acceso al sistema (usuario, clave bcrypt, rol y estado).
+--    Siempre debe quedar al menos un Administrador activo.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.obtenerlistausuarios()
+  RETURNS TABLE (nickname varchar, empleado text, rol varchar, estado boolean) AS
+$$
+    SELECT u.nickname, concat_ws(' ', p.nombre, p.apellidopaterno, nullif(p.apellidomaterno, '')),
+           n.nombre, coalesce(u.estado, false)
+    FROM admin_usuarios u
+    LEFT JOIN empleados e ON e.id = u.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    LEFT JOIN admin_niveles n ON n.id = u.idnivel
+    ORDER BY lower(u.nickname)
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.obtenerdatosusuario(usuario varchar)
+  RETURNS TABLE (nickname varchar, estado boolean, nivel int, empleado int, nombre varchar, apellido1 varchar,
+                 apellido2 varchar, dui varchar, nit varchar, sexo varchar, nacimiento date, direccion text,
+                 email varchar, distrito int, telefono varchar) AS
+-- plpgsql (no sql): personas.iddistrito la crea bd_SistFarmaciaDistritos.sql, que se instala después.
+$$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT u.nickname, coalesce(u.estado, false), u.idnivel, u.idempleado, p.nombre, p.apellidopaterno,
+           p.apellidomaterno, btrim(p.dui)::varchar, btrim(p.nit)::varchar, p.sexo::varchar, p.fechanacimiento,
+           p.direccion, p.email, p.iddistrito,
+           (SELECT t.numero FROM telefonos t WHERE t.idpersona = p.id AND t.estado ORDER BY t.id LIMIT 1)
+    FROM admin_usuarios u
+    LEFT JOIN empleados e ON e.id = u.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    WHERE u.nickname = usuario;
+END
+$$ LANGUAGE plpgsql STABLE;
+
+-- Falla si no queda ningún Administrador activo (se llama al final de cada cambio).
+CREATE OR REPLACE FUNCTION public.validaradministradores() RETURNS void AS
+$BODY$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM admin_usuarios u JOIN admin_niveles n ON n.id = u.idnivel
+                   WHERE u.estado AND lower(n.nombre) = 'administrador') THEN
+        RAISE EXCEPTION 'Debe quedar al menos un usuario Administrador activo';
+    END IF;
+END
+$BODY$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.guardarusuario(
+    nuevo boolean, usuario varchar, clave varchar, nivel int, activo boolean,
+    pnombre varchar, papellido1 varchar, papellido2 varchar, pdui varchar, pnit varchar, psexo varchar,
+    pnacimiento date, pdireccion text, pemail varchar, pdistrito int, ptelefono varchar)
+  RETURNS void AS
+$BODY$
+DECLARE
+    codempleado int;
+    codpersona int;
+    codtel int;
+    usu varchar := btrim(usuario);
+    tel varchar := nullif(btrim(ptelefono), '');
+BEGIN
+    IF usu IS NULL OR usu !~ '^[A-Za-z0-9._-]{3,20}$' THEN
+        RAISE EXCEPTION 'El usuario debe tener de 3 a 20 letras o números, sin espacios (se permiten . - _)';
+    END IF;
+    IF nullif(btrim(pnombre), '') IS NULL OR nullif(btrim(papellido1), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el nombre y al menos un apellido';
+    END IF;
+    IF pdistrito IS NULL OR NOT EXISTS (SELECT 1 FROM distritos WHERE id = pdistrito) THEN
+        RAISE EXCEPTION 'Elija el departamento, municipio y distrito del empleado';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM admin_niveles WHERE id = nivel) THEN
+        RAISE EXCEPTION 'Elija el rol del usuario';
+    END IF;
+    IF upper(coalesce(psexo, '')) NOT IN ('M', 'F') THEN
+        RAISE EXCEPTION 'Elija el sexo del empleado';
+    END IF;
+
+    IF nuevo THEN
+        IF EXISTS (SELECT 1 FROM admin_usuarios WHERE lower(nickname) = lower(usu)) THEN
+            RAISE EXCEPTION 'Ya existe el usuario %', usu;
+        END IF;
+        IF clave IS NULL OR length(clave) < 8 THEN
+            RAISE EXCEPTION 'La clave debe tener al menos 8 caracteres';
+        END IF;
+        INSERT INTO personas (nombre, apellidopaterno, apellidomaterno, dui, nit, sexo, fechanacimiento, direccion,
+                              email, iddistrito)
+        VALUES (btrim(pnombre), btrim(papellido1), coalesce(btrim(papellido2), ''), nullif(btrim(pdui), ''),
+                nullif(btrim(pnit), ''), upper(psexo), pnacimiento, coalesce(btrim(pdireccion), ''),
+                nullif(btrim(pemail), ''), pdistrito)
+        RETURNING id INTO codpersona;
+        INSERT INTO empleados (idpersona, estado) VALUES (codpersona, activo) RETURNING id INTO codempleado;
+        INSERT INTO admin_usuarios (nickname, clave, estado, idempleado, idnivel)
+        VALUES (usu, crypt(clave, gen_salt('bf', 10)), activo, codempleado, nivel);
+        IF tel IS NOT NULL THEN
+            INSERT INTO telefonos (numero, tipo, idpersona) VALUES (tel, 'Celular', codpersona);
+        END IF;
+    ELSE
+        SELECT u.idempleado, e.idpersona INTO codempleado, codpersona
+        FROM admin_usuarios u LEFT JOIN empleados e ON e.id = u.idempleado
+        WHERE u.nickname = usu;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'El usuario % no existe', usu;
+        END IF;
+        IF nullif(clave, '') IS NOT NULL THEN
+            PERFORM establecerclave(usu, clave);
+        END IF;
+        UPDATE admin_usuarios SET estado = activo, idnivel = nivel WHERE nickname = usu;
+        IF codpersona IS NULL THEN
+            -- Usuario antiguo sin empleado: se le crea uno.
+            INSERT INTO personas (nombre, apellidopaterno, apellidomaterno, sexo, direccion, iddistrito)
+            VALUES (btrim(pnombre), btrim(papellido1), '', upper(psexo), '', pdistrito) RETURNING id INTO codpersona;
+            INSERT INTO empleados (idpersona) VALUES (codpersona) RETURNING id INTO codempleado;
+            UPDATE admin_usuarios SET idempleado = codempleado WHERE nickname = usu;
+        END IF;
+        UPDATE personas SET nombre = btrim(pnombre), apellidopaterno = btrim(papellido1),
+               apellidomaterno = coalesce(btrim(papellido2), ''), dui = nullif(btrim(pdui), ''),
+               nit = nullif(btrim(pnit), ''), sexo = upper(psexo), fechanacimiento = pnacimiento,
+               direccion = coalesce(btrim(pdireccion), ''), email = nullif(btrim(pemail), ''), iddistrito = pdistrito
+        WHERE id = codpersona;
+        UPDATE empleados SET estado = activo WHERE id = codempleado;
+        SELECT id INTO codtel FROM telefonos WHERE idpersona = codpersona AND estado ORDER BY id LIMIT 1;
+        IF tel IS NULL THEN
+            UPDATE telefonos SET estado = false WHERE idpersona = codpersona;
+        ELSIF codtel IS NULL THEN
+            INSERT INTO telefonos (numero, tipo, idpersona) VALUES (tel, 'Celular', codpersona);
+        ELSE
+            UPDATE telefonos SET numero = tel WHERE id = codtel;
+        END IF;
+    END IF;
+    PERFORM validaradministradores();
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Borra el acceso de un usuario; el empleado se conserva (inactivo) porque sus
+-- ventas, compras y cortes lo siguen referenciando.
+CREATE OR REPLACE FUNCTION public.eliminarusuario(usuario varchar, actual varchar) RETURNS void AS
+$BODY$
+DECLARE
+    codempleado int;
+BEGIN
+    IF usuario = actual THEN
+        RAISE EXCEPTION 'No puede borrar el usuario con el que inició sesión';
+    END IF;
+    DELETE FROM admin_usuarios WHERE nickname = usuario RETURNING idempleado INTO codempleado;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El usuario % no existe', usuario;
+    END IF;
+    UPDATE empleados SET estado = false WHERE id = codempleado;
+    PERFORM validaradministradores();
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 10. Inventario: ajustes, conteo físico (inventario inicial) y categorías
+--    Cada cambio manual de existencias queda en movimientos con la
+--    existencia anterior, el motivo, el origen y el empleado que lo hizo.
+--    La existencia nunca queda negativa.
+-- ---------------------------------------------------------------------
+ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS idempleado int REFERENCES public.empleados (id);
+ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS stockanterior numeric(20,2);
+ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS origen varchar(20);
+
+-- Suma "cambio" (positivo = entrada, negativo = salida) a la existencia. Devuelve la existencia nueva.
+CREATE OR REPLACE FUNCTION public.ajustarinventario(inv int, cambio numeric, motivo varchar, empleado int, porigen varchar)
+  RETURNS numeric AS
+$BODY$
+DECLARE
+    anterior numeric;
+    nueva numeric;
+BEGIN
+    IF nullif(btrim(motivo), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el motivo del ajuste';
+    END IF;
+    IF cambio IS NULL OR cambio = 0 THEN
+        RAISE EXCEPTION 'La cantidad del ajuste debe ser distinta de cero';
+    END IF;
+    SELECT stock INTO anterior FROM inventario WHERE id = inv FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El producto no existe en el inventario';
+    END IF;
+    nueva := anterior + cambio;
+    IF nueva < 0 THEN
+        RAISE EXCEPTION 'La existencia no puede quedar negativa (hay %, se quieren sacar %)', anterior, -cambio;
+    END IF;
+    UPDATE inventario SET stock = nueva WHERE id = inv;
+    INSERT INTO movimientos (cantidad, comentario, idinventario, idempleado, stockanterior, origen, fecha)
+    VALUES (cambio, left(btrim(motivo), 255), inv, empleado, anterior, coalesce(porigen, 'Ajuste'), now());
+    RETURN nueva;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Compatibilidad con la llamada antigua (stck positivo = salida).
+CREATE OR REPLACE FUNCTION public.editarstockinventario(cod int, stck numeric, comentar varchar)
+  RETURNS void AS
+$$ SELECT ajustarinventario(cod, -stck, comentar, NULL, 'Ajuste') $$ LANGUAGE sql;
+
+-- Productos para el conteo físico, ordenados por categoría o por bodega (localización).
+CREATE OR REPLACE FUNCTION public.obtenerinventarioconteo(orden varchar)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, categoria varchar, bodega varchar, unidad varchar,
+                 existencia numeric) AS
+$$
+    SELECT i.id, i.internalcod, a.nombre, c.nombre, coalesce(b.nombre, ''), u.nombre, i.stock
+    FROM inventario i
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN categorias c ON c.id = i.idcategoria
+    JOIN unidades u ON u.id = i.idunidad
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    WHERE coalesce(i.estado, true)
+    ORDER BY CASE WHEN lower(orden) LIKE 'local%' THEN coalesce(b.nombre, '') ELSE c.nombre END, a.nombre, i.id
+$$ LANGUAGE sql STABLE;
+
+-- Aplica un conteo físico: [{"idinv": 1, "cantidad": 10}, ...]. Solo ajusta los que difieren.
+CREATE OR REPLACE FUNCTION public.registrarconteo(empleado int, conteo json, motivo varchar) RETURNS int AS
+$BODY$
+DECLARE
+    fila record;
+    ajustados int := 0;
+BEGIN
+    IF conteo IS NULL OR json_array_length(conteo) = 0 THEN
+        RAISE EXCEPTION 'No se contó ningún producto';
+    END IF;
+    FOR fila IN
+        SELECT t.idinv, t.cantidad, i.stock
+        FROM json_to_recordset(conteo) AS t(idinv int, cantidad numeric)
+        JOIN inventario i ON i.id = t.idinv
+        ORDER BY t.idinv
+    LOOP
+        IF fila.cantidad IS NULL OR fila.cantidad < 0 THEN
+            RAISE EXCEPTION 'El conteo no puede ser negativo';
+        END IF;
+        IF fila.cantidad <> fila.stock THEN
+            PERFORM ajustarinventario(fila.idinv, fila.cantidad - fila.stock,
+                                      coalesce(nullif(btrim(motivo), ''), 'Conteo físico'), empleado, 'Conteo físico');
+            ajustados := ajustados + 1;
+        END IF;
+    END LOOP;
+    RETURN ajustados;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Historial de ajustes (Consultas > Ajuste de Inventario).
+CREATE OR REPLACE FUNCTION public.obtenerajustes()
+  RETURNS TABLE (cod int, fecha timestamp, producto varchar, categoria varchar, anterior numeric, cambio numeric,
+                 nueva numeric, motivo varchar, origen varchar, usuario text) AS
+$$
+    SELECT m.id, m.fecha, a.nombre, c.nombre, m.stockanterior, m.cantidad, m.stockanterior + m.cantidad,
+           m.comentario, coalesce(m.origen, 'Ajuste'),
+           coalesce(concat_ws(' ', p.nombre, p.apellidopaterno), '')
+    FROM movimientos m
+    JOIN inventario i ON i.id = m.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN categorias c ON c.id = i.idcategoria
+    LEFT JOIN empleados e ON e.id = m.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    ORDER BY m.fecha DESC NULLS LAST, m.id DESC
+$$ LANGUAGE sql STABLE;
+
+-- Categorías con la cantidad de productos activos (Procesos > Ajustar Categorías).
+CREATE OR REPLACE FUNCTION public.obtenercategoriasproductos()
+  RETURNS TABLE (cod int, nombre varchar, productos int) AS
+$$
+    SELECT c.id, c.nombre, count(i.id)::int
+    FROM categorias c
+    LEFT JOIN inventario i ON i.idcategoria = c.id AND coalesce(i.estado, true)
+    WHERE c.estado
+    GROUP BY c.id, c.nombre
+    ORDER BY lower(c.nombre)
+$$ LANGUAGE sql STABLE;
+
+-- Pasa todos los productos de una categoría a otra. Devuelve cuántos se movieron.
+CREATE OR REPLACE FUNCTION public.movercategoria(origen int, destino int) RETURNS int AS
+$BODY$
+DECLARE
+    n int;
+BEGIN
+    IF origen = destino THEN
+        RAISE EXCEPTION 'Elija una categoría de destino distinta';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM categorias WHERE id = destino AND estado) THEN
+        RAISE EXCEPTION 'La categoría de destino no existe';
+    END IF;
+    UPDATE inventario SET idcategoria = destino WHERE idcategoria = origen;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    RETURN n;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Nombre único (sin distinguir mayúsculas); si existía inactiva, se reactiva.
+CREATE OR REPLACE FUNCTION public.registrarcategoria(nom varchar) RETURNS void AS
+$BODY$
+BEGIN
+    IF nullif(btrim(nom), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el nombre de la categoría';
+    END IF;
+    IF EXISTS (SELECT 1 FROM categorias WHERE lower(nombre) = lower(btrim(nom)) AND estado) THEN
+        RAISE EXCEPTION 'Ya existe la categoría %', btrim(nom);
+    END IF;
+    UPDATE categorias SET estado = true WHERE lower(nombre) = lower(btrim(nom));
+    IF NOT FOUND THEN
+        INSERT INTO categorias (nombre) VALUES (btrim(nom));
+    END IF;
+END
+$BODY$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.editarcategoria(nom varchar, cod int) RETURNS void AS
+$BODY$
+BEGIN
+    IF nullif(btrim(nom), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el nombre de la categoría';
+    END IF;
+    IF EXISTS (SELECT 1 FROM categorias WHERE lower(nombre) = lower(btrim(nom)) AND id <> cod) THEN
+        RAISE EXCEPTION 'Ya existe la categoría %', btrim(nom);
+    END IF;
+    UPDATE categorias SET nombre = btrim(nom) WHERE id = cod;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- No se borra una categoría con productos: quedarían ocultos en listas y reportes.
+CREATE OR REPLACE FUNCTION public.eliminarcategoria(cod int) RETURNS void AS
+$BODY$
+DECLARE
+    n int;
+BEGIN
+    SELECT count(*) INTO n FROM inventario WHERE idcategoria = cod AND coalesce(estado, true);
+    IF n > 0 THEN
+        RAISE EXCEPTION 'La categoría tiene % productos: muévalos primero a otra categoría', n;
+    END IF;
+    UPDATE categorias SET estado = false WHERE id = cod;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 11. Compras: registro validado, consulta con detalle, anulación y
+--    catálogo de unidades de medida.
+--    Una compra anulada devuelve sus productos (salida de existencias); no
+--    se puede anular si parte de lo comprado ya se vendió.
+-- ---------------------------------------------------------------------
+ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS fechaanulacion timestamp;
+ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS idempleadoanula int REFERENCES public.empleados (id);
+ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS motivoanulacion text;
+
+CREATE OR REPLACE FUNCTION public.registrarcompra(numfact varchar, descrip text, tot numeric, empleado int,
+                                                  proveedor int, detalles json)
+  RETURNS void AS
+$BODY$
+DECLARE
+    codcompra bigint;
+    fila record;
+    factura varchar := btrim(coalesce(numfact, ''));
+BEGIN
+    IF factura = '' THEN
+        RAISE EXCEPTION 'Escriba el número de factura del proveedor';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM proveedores WHERE id = proveedor) THEN
+        RAISE EXCEPTION 'Seleccione el proveedor';
+    END IF;
+    IF detalles IS NULL OR json_array_length(detalles) = 0 THEN
+        RAISE EXCEPTION 'Agregue al menos un producto a la compra';
+    END IF;
+    IF EXISTS (SELECT 1 FROM compras c WHERE c.idproveedor = proveedor AND lower(c.nfactura) = lower(factura)
+               AND coalesce(c.estado, true)) THEN
+        RAISE EXCEPTION 'Ya se registró la factura % de este proveedor', factura;
+    END IF;
+    IF EXISTS (SELECT 1 FROM json_to_recordset(detalles) AS t(idinv int, cant numeric, precio numeric)
+               WHERE t.cant IS NULL OR t.cant <= 0 OR t.precio IS NULL OR t.precio < 0) THEN
+        RAISE EXCEPTION 'Las cantidades deben ser mayores que cero y los costos no pueden ser negativos';
+    END IF;
+    IF EXISTS (SELECT t.idinv FROM json_to_recordset(detalles) AS t(idinv int) GROUP BY t.idinv HAVING count(*) > 1) THEN
+        RAISE EXCEPTION 'Un producto aparece dos veces en la compra';
+    END IF;
+
+    INSERT INTO compras (nfactura, fecha, descripcion, total, idempleado, idproveedor)
+    SELECT factura, now(), nullif(btrim(descrip), ''), sum(round(t.cant * t.precio, 2)), empleado, proveedor
+    FROM json_to_recordset(detalles) AS t(cant numeric, precio numeric)
+    RETURNING id INTO codcompra;
+
+    -- El importe se recalcula: cantidad x costo, para que el total cuadre siempre con el detalle.
+    INSERT INTO detallecompras (idcompra, idinventario, cantidad, idunidad, preciounitario, importe)
+    SELECT codcompra, t.idinv, t.cant, coalesce(t.unidad, i.idunidad), t.precio, round(t.cant * t.precio, 2)
+    FROM json_to_recordset(detalles) AS t(idinv int, cant numeric, unidad int, precio numeric)
+    JOIN inventario i ON i.id = t.idinv;
+
+    FOR fila IN SELECT t.idinv, t.cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric) ORDER BY t.idinv
+    LOOP
+        PERFORM ajustarinventario(fila.idinv, fila.cant, 'Compra factura ' || factura, empleado, 'Compra');
+    END LOOP;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Consultas > Compras.
+CREATE OR REPLACE FUNCTION public.obtenercompras()
+  RETURNS TABLE (cod bigint, nfactura varchar, fecha timestamp, proveedor varchar, usuario text, total numeric,
+                 activa boolean, productos int, motivoanulacion text) AS
+$$
+    SELECT c.id, c.nfactura, c.fecha, pr.nombre, concat_ws(' ', p.nombre, p.apellidopaterno), c.total,
+           coalesce(c.estado, true), (SELECT count(*)::int FROM detallecompras d WHERE d.idcompra = c.id),
+           c.motivoanulacion
+    FROM compras c
+    JOIN proveedores pr ON pr.id = c.idproveedor
+    LEFT JOIN empleados e ON e.id = c.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    ORDER BY c.fecha DESC, c.id DESC
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.obtenerdetallecompraconsulta(cod bigint)
+  RETURNS TABLE (codigo varchar, producto varchar, unidad varchar, cantidad numeric, costo numeric, importe numeric) AS
+$$
+    SELECT i.internalcod, a.nombre, coalesce(u.nombre, ''), d.cantidad, d.preciounitario, d.importe
+    FROM detallecompras d
+    JOIN inventario i ON i.id = d.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN unidades u ON u.id = coalesce(d.idunidad, i.idunidad)
+    WHERE d.idcompra = cod
+    ORDER BY a.nombre
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.anularcompra(cod bigint, empleado int, motivo varchar) RETURNS void AS
+$BODY$
+DECLARE
+    compra record;
+    fila record;
+BEGIN
+    SELECT * INTO compra FROM compras WHERE id = cod FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La compra no existe';
+    END IF;
+    IF NOT coalesce(compra.estado, true) THEN
+        RAISE EXCEPTION 'La compra % ya está anulada', compra.nfactura;
+    END IF;
+    IF nullif(btrim(motivo), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el motivo de la anulación';
+    END IF;
+    FOR fila IN
+        SELECT d.idinventario, d.cantidad, i.stock, a.nombre
+        FROM detallecompras d
+        JOIN inventario i ON i.id = d.idinventario
+        JOIN articulos a ON a.id = i.idarticulo
+        WHERE d.idcompra = cod
+        ORDER BY d.idinventario
+    LOOP
+        IF fila.stock < fila.cantidad THEN
+            RAISE EXCEPTION 'No se puede anular: de % quedan % y la compra ingresó % (ya se vendió una parte)',
+                fila.nombre, fila.stock, fila.cantidad;
+        END IF;
+        PERFORM ajustarinventario(fila.idinventario, -fila.cantidad, 'Anulación compra factura ' || compra.nfactura,
+                                  empleado, 'Anulación compra');
+    END LOOP;
+    UPDATE compras SET estado = false, fechaanulacion = now(), idempleadoanula = empleado,
+                       motivoanulacion = btrim(motivo)
+    WHERE id = cod;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Unidades de medida (Sistema > Unidades).
+CREATE OR REPLACE FUNCTION public.guardarunidad(cod int, nom varchar, abrev varchar) RETURNS int AS
+$BODY$
+DECLARE
+    n varchar := btrim(coalesce(nom, ''));
+    a varchar := btrim(coalesce(abrev, ''));
+    resultado int;
+BEGIN
+    IF n = '' THEN
+        RAISE EXCEPTION 'Escriba el nombre de la unidad';
+    END IF;
+    IF a = '' THEN
+        a := left(n, 3);
+    END IF;
+    IF length(n) > 20 OR length(a) > 20 THEN
+        RAISE EXCEPTION 'El nombre y la abreviatura admiten hasta 20 caracteres';
+    END IF;
+    IF EXISTS (SELECT 1 FROM unidades WHERE lower(nombre) = lower(n) AND id <> coalesce(cod, 0)) THEN
+        RAISE EXCEPTION 'Ya existe la unidad %', n;
+    END IF;
+    IF coalesce(cod, 0) = 0 THEN
+        INSERT INTO unidades (nombre, abreviado) VALUES (n, a) RETURNING id INTO resultado;
+    ELSE
+        UPDATE unidades SET nombre = n, abreviado = a WHERE id = cod RETURNING id INTO resultado;
+        IF resultado IS NULL THEN
+            RAISE EXCEPTION 'La unidad no existe';
+        END IF;
+    END IF;
+    RETURN resultado;
+END
+$BODY$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.eliminarunidad(cod int) RETURNS void AS
+$BODY$
+DECLARE
+    n int;
+BEGIN
+    SELECT count(*) INTO n FROM inventario WHERE idunidad = cod;
+    IF n > 0 THEN
+        RAISE EXCEPTION 'La unidad se usa en % productos: no se puede borrar', n;
+    END IF;
+    IF EXISTS (SELECT 1 FROM detallecompras WHERE idunidad = cod) OR EXISTS (SELECT 1 FROM detalleventas WHERE idunidad = cod)
+       OR EXISTS (SELECT 1 FROM conversiones WHERE cod IN (idunidadp, idunidads)) THEN
+        RAISE EXCEPTION 'La unidad aparece en compras, ventas o conversiones: no se puede borrar';
+    END IF;
+    DELETE FROM unidades WHERE id = cod;
+END
+$BODY$ LANGUAGE plpgsql;

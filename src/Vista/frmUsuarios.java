@@ -19,6 +19,87 @@ public class frmUsuarios extends javax.swing.JInternalFrame {
      */
     public frmUsuarios() {
         initComponents();
+        jTable1.setRowHeight(24);
+        jTable1.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        jTable1.setAutoCreateRowSorter(true);
+        jTable1.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    editar();
+                }
+            }
+        });
+        txtBusqueda.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                filtrar();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                filtrar();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                filtrar();
+            }
+        });
+        btnEliminar.setToolTipText("Quita el acceso al sistema; el empleado y su historial se conservan");
+        cargar();
+    }
+
+    private final modelo.Usuario_modelo modelo = new modelo.Usuario_modelo();
+
+    /** Vuelve a leer los usuarios de la base. */
+    public final void cargar() {
+        javax.swing.table.DefaultTableModel m = new DefaultTableModelImpl();
+        m.setColumnIdentifiers(new Object[]{"Usuario", "Empleado", "Rol", "Estado"});
+        modelo.ListarResumen().forEach(m::addRow);
+        jTable1.setModel(m);
+        filtrar();
+    }
+
+    private void filtrar() {
+        if (!(jTable1.getRowSorter() instanceof javax.swing.table.TableRowSorter)) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        javax.swing.table.TableRowSorter<javax.swing.table.TableModel> sorter
+                = (javax.swing.table.TableRowSorter<javax.swing.table.TableModel>) jTable1.getRowSorter();
+        String texto = txtBusqueda.getText().trim();
+        sorter.setRowFilter(texto.isEmpty() ? null
+                : javax.swing.RowFilter.regexFilter("(?iu)" + java.util.regex.Pattern.quote(texto)));
+    }
+
+    /** Usuario de la fila seleccionada, o null (con aviso) si no hay selección. */
+    private String seleccionado() {
+        int fila = jTable1.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Selecciona un usuario primero", getTitle(), JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return String.valueOf(jTable1.getModel().getValueAt(jTable1.convertRowIndexToModel(fila), 0));
+    }
+
+    private void editar() {
+        String nick = seleccionado();
+        if (nick == null) {
+            return;
+        }
+        entidades.Usuario u = modelo.ObtenerDatos(nick);
+        if (u == null) {
+            return;
+        }
+        frmNuevoUsuario dialog = new frmNuevoUsuario(JOptionPane.getFrameForComponent(this), true);
+        dialog.setUsuario(u);
+        dialog.setVisible(true);
+        boolean guardado = dialog.isGuardado();
+        dialog.dispose();
+        if (guardado) {
+            cargar();
+        }
     }
 
     /**
@@ -170,22 +251,35 @@ public class frmUsuarios extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnNuevoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnNuevoActionPerformed
-        // TODO add your handling code here:
         Frame f = JOptionPane.getFrameForComponent(this);
         frmNuevoUsuario dialog = new frmNuevoUsuario(f, true);
         dialog.setVisible(true);
+        boolean guardado = dialog.isGuardado();
+        dialog.dispose();
+        if (guardado) {
+            cargar();
+        }
     }//GEN-LAST:event_btnNuevoActionPerformed
 
     private void btnEditarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditarActionPerformed
-        // TODO add your handling code here:
+        editar();
     }//GEN-LAST:event_btnEditarActionPerformed
 
     private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed
-        // TODO add your handling code here:
+        String nick = seleccionado();
+        if (nick == null) {
+            return;
+        }
+        int r = JOptionPane.showConfirmDialog(this, "¿Borrar el usuario " + nick + "?\nYa no podrá entrar al sistema. "
+                + "Sus ventas y compras se conservan.", getTitle(), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (r == JOptionPane.YES_OPTION && modelo.Eliminar(this, nick, frmMenu.usuarioActual.getUsername())) {
+            cargar();
+            JOptionPane.showMessageDialog(this, "Usuario " + nick + " borrado", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+        }
     }//GEN-LAST:event_btnEliminarActionPerformed
 
     private void txtBusquedaKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtBusquedaKeyPressed
-        // TODO add your handling code here:
+
     }//GEN-LAST:event_txtBusquedaKeyPressed
 
 

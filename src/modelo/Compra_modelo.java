@@ -44,18 +44,63 @@ public class Compra_modelo {
             detalles.setType("json");
             detalles.setValue(detalles_c.toString());
             cmd.setObject(6, detalles);
-            exito = cmd.execute();
-
+            cmd.execute();
+            exito = true;
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+            // Factura repetida, cantidades inválidas, etc. llegan como aviso de la base.
+            Errores.mostrar(null, ex);
         }
         return exito;
     }
 
+
+    /** Compras registradas: {cod, factura, fecha, proveedor, usuario, total, activa, productos, motivo anulación}. */
+    public java.util.List<Object[]> Listar() {
+        java.util.List<Object[]> lista = new java.util.ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenercompras() }");
+             java.sql.ResultSet r = cmd.executeQuery()) {
+            while (r.next()) {
+                lista.add(new Object[]{r.getLong("cod"), r.getString("nfactura"), r.getTimestamp("fecha"),
+                    r.getString("proveedor"), r.getString("usuario"), r.getBigDecimal("total"),
+                    r.getBoolean("activa"), r.getInt("productos"), r.getString("motivoanulacion")});
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
+
+    /** Detalle de una compra: {código, producto, unidad, cantidad, costo, importe}. */
+    public java.util.List<Object[]> Detalle(long compra) {
+        java.util.List<Object[]> lista = new java.util.ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerdetallecompraconsulta(?) }")) {
+            cmd.setLong(1, compra);
+            try (java.sql.ResultSet r = cmd.executeQuery()) {
+                while (r.next()) {
+                    lista.add(new Object[]{r.getString("codigo"), r.getString("producto"), r.getString("unidad"),
+                        r.getBigDecimal("cantidad"), r.getBigDecimal("costo"), r.getBigDecimal("importe")});
+                }
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
+
+    /** Anula la compra y retira de existencias lo que ingresó. */
+    public boolean Anular(java.awt.Component padre, long compra, int empleado, String motivo) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call anularcompra(?, ?, ?) }")) {
+            cmd.setLong(1, compra);
+            cmd.setInt(2, empleado);
+            cmd.setString(3, motivo);
+            cmd.execute();
+            return true;
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return false;
+        }
+    }
 }

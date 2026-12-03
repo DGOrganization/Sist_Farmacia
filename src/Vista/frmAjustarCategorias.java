@@ -5,10 +5,17 @@
  */
 package Vista;
 
+import configuracion.Gestionar;
 import controlador.Categoria_controlador;
 import entidades.Categoria;
+import java.awt.FlowLayout;
+import java.awt.Frame;
 import java.util.List;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
+import modelo.Categoria_modelo;
 
 /**
  *
@@ -23,24 +30,95 @@ public class frmAjustarCategorias extends javax.swing.JInternalFrame {
     public frmAjustarCategorias() {
         initComponents();
         controlador = new Categoria_controlador();
-        categoriaList = controlador.Obtener();
-        cargarDatos(categoriaList);
+        // Botonera: Nueva, Renombrar, Mover productos y Borrar.
+        btnEditar.setText("Renombrar");
+        btnEliminar.setText("Borrar");
+        btnMover.setFont(btnEditar.getFont());
+        btnMover.setIcon(btnEditar.getIcon());
+        btnMover.setToolTipText("Pasa todos los productos de la categoría elegida a otra");
+        btnMover.addActionListener(e -> moverProductos());
+        jPanel2.removeAll();
+        jPanel2.setLayout(new FlowLayout(FlowLayout.CENTER, 30, 8));
+        jPanel2.add(btnNuevo);
+        jPanel2.add(btnEditar);
+        jPanel2.add(btnMover);
+        jPanel2.add(btnEliminar);
+        jtInventario.setRowHeight(24);
+        jtInventario.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        cargarDatos();
     }
 
-    private void cargarDatos(List<Categoria> lista){
-        String[] columnas = {"Categoria"};
-        Validaciones.reiniciarJTable(jtInventario);
-        DefaultTableModel modelo = new DefaultTableModelImpl();
-        modelo.setColumnIdentifiers(columnas);
-        lista.forEach(datos -> {
-            Object[] nuevaFila= {
-                datos
-            };
-            if(datos.isEstado()){
-                modelo.addRow(nuevaFila);
-            }
-        });
+    private final JButton btnMover = new JButton("Mover productos");
+
+    /** Categorías activas y cuántos productos tiene cada una. */
+    private void cargarDatos(){
+        categoriaList = controlador.Obtener();
+        DefaultTableModel modelo = new DefaultTableModel(new String[]{"Categoría", "Productos"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int c) { return false; }
+            @Override
+            public Class<?> getColumnClass(int c) { return c == 1 ? Integer.class : Object.class; }
+        };
+        new Categoria_modelo().ListarConProductos().forEach(modelo::addRow);
         jtInventario.setModel(modelo);
+        jtInventario.setAutoCreateRowSorter(true);
+        jtInventario.getColumnModel().getColumn(1).setMaxWidth(120);
+    }
+
+    private Categoria seleccionada() {
+        int fila = jtInventario.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Seleccione una categoría de la lista",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return (Categoria) jtInventario.getValueAt(fila, 0);
+    }
+
+    private int productos(Categoria c) {
+        for (int i = 0; i < jtInventario.getRowCount(); i++) {
+            if (jtInventario.getValueAt(i, 0).equals(c)) return (Integer) jtInventario.getValueAt(i, 1);
+        }
+        return 0;
+    }
+
+    private void moverProductos() {
+        Categoria origen = seleccionada();
+        if (origen == null) return;
+        if (productos(origen) == 0) {
+            JOptionPane.showMessageDialog(this, "La categoría " + origen + " no tiene productos",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JComboBox<Categoria> destino = new JComboBox<>();
+        for (int i = 0; i < jtInventario.getRowCount(); i++) {
+            Categoria c = (Categoria) jtInventario.getValueAt(i, 0);
+            if (!c.equals(origen)) destino.addItem(c);
+        }
+        if (destino.getItemCount() == 0) {
+            JOptionPane.showMessageDialog(this, "Cree primero otra categoría de destino",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Object[] mensaje = {"Mover los " + productos(origen) + " productos de \"" + origen + "\" a:", destino};
+        if (JOptionPane.showConfirmDialog(this, mensaje, "Mover productos", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
+        int n = new Categoria_modelo().MoverProductos(this, origen, (Categoria) destino.getSelectedItem());
+        if (n >= 0) {
+            JOptionPane.showMessageDialog(this, n + " productos movidos a " + destino.getSelectedItem(),
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.INFORMATION_MESSAGE);
+            cargarDatos();
+        }
+    }
+
+    private void abrirCategoria(Categoria c) {
+        Frame f = JOptionPane.getFrameForComponent(this);
+        frmNuevaCategoria dialog = new frmNuevaCategoria(f, true);
+        dialog.setEditar(c != null);
+        if (c != null) dialog.setCategoria(c);
+        dialog.setVisible(true);
+        dialog.dispose();
+        cargarDatos();
     }
     /**
      * This method is called from within the constructor to initialize the form.
@@ -165,19 +243,26 @@ public class frmAjustarCategorias extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnNuevoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnNuevoActionPerformed
-        // TODO add your handling code here:
+        abrirCategoria(null);
     }//GEN-LAST:event_btnNuevoActionPerformed
 
     private void btnEditarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditarActionPerformed
-        // TODO add your handling code here:
+        Categoria c = seleccionada();
+        if (c != null) abrirCategoria(c);
     }//GEN-LAST:event_btnEditarActionPerformed
 
     private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed
-        // TODO add your handling code here:
+        Categoria c = seleccionada();
+        if (c == null) return;
+        if (JOptionPane.showConfirmDialog(this, "¿Borrar la categoría " + c + "?",
+                new Gestionar().Leer("Empresa", "nombre"), JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION
+                && controlador.Eliminar(c)) {
+            cargarDatos();
+        }
     }//GEN-LAST:event_btnEliminarActionPerformed
 
     private void jtInventarioKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_jtInventarioKeyPressed
-        // TODO add your handling code here:
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE) btnEliminar.doClick();
     }//GEN-LAST:event_jtInventarioKeyPressed
 
 

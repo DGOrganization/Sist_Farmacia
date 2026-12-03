@@ -899,56 +899,7 @@ $BODY$
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- select * from obtenerdetallesventa(3);
 
-CREATE OR REPLACE FUNCTION public.registrarcompra(
-	numfact varchar,
-	descrip text,
-	tot numeric,
-	empleado int,
-	proveedor int,
-	detalles json
-    )
-  RETURNS void AS
-$BODY$
-	DECLARE
-		codcompra bigint;
-	BEGIN
-		INSERT INTO
-			compras(nfactura, fecha, descripcion, total, idempleado, idproveedor)
-		VALUES
-			($1, NOW(), $2, $3, $4, $5)
-		RETURNING
-			id INTO codcompra;
-		
-		INSERT INTO
-			detallecompras(idcompra, idinventario, cantidad, idunidad, preciounitario, importe)			
-		SELECT
-			codcompra, *
-		FROM
-			json_to_recordset($6) 
-			as tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric);
-
-		UPDATE
-			inventario i
-		SET
-			stock = stock + tbl.cant
-		FROM
-			json_to_recordset($6) 
-			as tbl(idinv int, cant numeric)
-		WHERE
-			id = tbl.idinv;
-
-		INSERT INTO
-			movimientos(cantidad, comentario, idinventario)
-		SELECT
-			cant, 'Compra', idinv
-		FROM
-			json_to_recordset($6) 
-			as tbl(idinv int, cant numeric, precio numeric);
-		
-	END
-
-$BODY$
-  LANGUAGE plpgsql;
+-- registrarcompra(): definida en bd_SistFarmaciaMejoras.sql, sección 11 (2026).
 
 CREATE OR REPLACE FUNCTION public.obtenerdetallescompra(IN cod bigint)
   RETURNS TABLE(codinv int, cant numeric, unidad int, precio numeric, imp numeric) AS
@@ -971,26 +922,7 @@ $BODY$
 -- select * from obtenerdetallescompra(2);
 
 DROP FUNCTION IF EXISTS public.editarstockinventario(int,numeric);
-CREATE OR REPLACE FUNCTION public.editarstockinventario(cod int, stck numeric, comentar varchar)
-  RETURNS void AS 
-$BODY$
-	DECLARE
-		idinv int;
-	BEGIN
-		UPDATE
-			inventario
-		SET
-			stock = stock - $2
-		WHERE
-			id = $1;
-			
-		INSERT INTO
-			movimientos(cantidad, comentario, idinventario)
-		VALUES
-			(-$2, $3, $1);
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- editarstockinventario(): definida en bd_SistFarmaciaMejoras.sql, sección 10 (2026).
 
 -- [prueba deshabilitada en 2026: no ejecutar en producción]
 -- select editarstockinventario(7, 10.00, 'Se quito');
@@ -1006,42 +938,11 @@ $BODY$
 -- anularventas(): reemplazada en bd_SistFarmaciaMejoras.sql (2026): devuelve el inventario
 -- y registra la devolución en el turno de caja abierto.
 
-CREATE OR REPLACE FUNCTION public.registrarcategoria(nom varchar) RETURNS void AS
-$BODY$
-	BEGIN
-		INSERT INTO
-			categorias(nombre)
-		VALUES
-			($1);
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- registrarcategoria(): definida en bd_SistFarmaciaMejoras.sql, sección 10 (2026).
 
-CREATE OR REPLACE FUNCTION public.editarcategoria(nom varchar, cod int) RETURNS void AS
-$BODY$
-	BEGIN
-		UPDATE
-			categorias
-		SET
-			nombre = $1
-		WHERE
-			id = $2;
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- editarcategoria(): definida en bd_SistFarmaciaMejoras.sql, sección 10 (2026).
 
-CREATE OR REPLACE FUNCTION public.eliminarcategoria(cod int) RETURNS void AS
-$BODY$
-	BEGIN
-		UPDATE
-			categorias
-		SET
-			estado = false
-		WHERE
-			id = $1;
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- eliminarcategoria(): definida en bd_SistFarmaciaMejoras.sql, sección 10 (2026).
 
 CREATE OR REPLACE FUNCTION public.obtenerniveles()
   RETURNS TABLE(codigo int, nivel character varying, est boolean) AS

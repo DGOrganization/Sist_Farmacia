@@ -209,3 +209,176 @@ BEGIN
     PERFORM cerrarcaja(turno, 1, 13, NULL);
     RAISE NOTICE 'Consumidor final, crédito fiscal y numeración correctos';
 END $$;
+
+-- Usuarios: alta con rol, edición, validaciones y protección del último administrador.
+DO $$
+DECLARE
+    dis int; adm int; nick varchar; e int;
+BEGIN
+    SELECT id INTO dis FROM distritos ORDER BY id LIMIT 1;
+    SELECT id INTO adm FROM admin_niveles WHERE lower(nombre) = 'administrador';
+    PERFORM guardarusuario(true, 'verif.usr', 'Clave2026!', adm, true, 'Vera', 'Prueba', '', '', '', 'F', NULL,
+                           'Calle 1', '', dis, '7000-0000');
+    IF NOT login('verif.usr', 'Clave2026!') THEN RAISE EXCEPTION 'El usuario nuevo no puede iniciar sesión'; END IF;
+    IF (SELECT telefono FROM obtenerdatosusuario('verif.usr')) <> '7000-0000' THEN RAISE EXCEPTION 'No se guardó el teléfono'; END IF;
+    BEGIN
+        PERFORM guardarusuario(true, 'verif.usr', 'Clave2026!', adm, true, 'Otra', 'Persona', '', '', '', 'M', NULL,
+                               '', '', dis, '');
+        RAISE EXCEPTION 'Se repitió el usuario';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Ya existe el usuario verif.usr' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardarusuario(true, 'verif.dos', 'corta', adm, true, 'Otra', 'Persona', '', '', '', 'M', NULL,
+                               '', '', dis, '');
+        RAISE EXCEPTION 'Se aceptó una clave corta';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%8 caracteres%' THEN RAISE; END IF;
+    END;
+    -- Editar sin clave conserva la clave.
+    PERFORM guardarusuario(false, 'verif.usr', '', adm, true, 'Vera', 'Prueba', 'Dos', '', '', 'F', NULL,
+                           'Calle 2', '', dis, '7000-0000');
+    IF NOT login('verif.usr', 'Clave2026!') THEN RAISE EXCEPTION 'Editar sin clave cambió la clave'; END IF;
+    BEGIN
+        PERFORM eliminarusuario('verif.usr', 'verif.usr');
+        RAISE EXCEPTION 'Se borró el usuario con sesión iniciada';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'No puede borrar el usuario con el que inició sesión' THEN RAISE; END IF;
+    END;
+    SELECT idempleado INTO e FROM admin_usuarios WHERE nickname = 'verif.usr';
+    PERFORM eliminarusuario('verif.usr', 'otro');
+    IF EXISTS (SELECT 1 FROM admin_usuarios WHERE nickname = 'verif.usr') OR (SELECT estado FROM empleados WHERE id = e) THEN
+        RAISE EXCEPTION 'No se borró el usuario o su empleado sigue activo';
+    END IF;
+    -- No se puede dejar el sistema sin administradores.
+    BEGIN
+        FOR nick IN SELECT u.nickname FROM admin_usuarios u WHERE u.idnivel = adm AND u.estado LOOP
+            PERFORM eliminarusuario(nick, 'otro');
+        END LOOP;
+        RAISE EXCEPTION 'Se borraron todos los administradores';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Debe quedar al menos un usuario Administrador activo' THEN RAISE; END IF;
+    END;
+    RAISE NOTICE 'Usuarios correctos';
+END $$;
+
+-- Inventario: ajustes, conteo físico y categorías.
+DO $$
+DECLARE
+    inv int; cat int; antes numeric; c1 int; c2 int; n int;
+BEGIN
+    SELECT id, idcategoria INTO inv, cat FROM inventario WHERE coalesce(estado, true) ORDER BY id LIMIT 1;
+    UPDATE inventario SET stock = 10 WHERE id = inv;
+    IF ajustarinventario(inv, 5, 'Regalo del proveedor', 1, 'Ajuste') <> 15 THEN RAISE EXCEPTION 'Entrada mal sumada'; END IF;
+    IF ajustarinventario(inv, -3, 'Vencidos', 1, 'Ajuste') <> 12 THEN RAISE EXCEPTION 'Salida mal restada'; END IF;
+    BEGIN
+        PERFORM ajustarinventario(inv, -13, 'Vencidos', 1, 'Ajuste');
+        RAISE EXCEPTION 'La existencia quedó negativa';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La existencia no puede quedar negativa%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM ajustarinventario(inv, 1, ' ', 1, 'Ajuste');
+        RAISE EXCEPTION 'Se aceptó un ajuste sin motivo';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Escriba el motivo del ajuste' THEN RAISE; END IF;
+    END;
+    -- Compatibilidad con la llamada antigua: stck positivo = salida.
+    PERFORM editarstockinventario(inv, 2, 'Llamada antigua');
+    IF (SELECT stock FROM inventario WHERE id = inv) <> 10 THEN RAISE EXCEPTION 'editarstockinventario no restó'; END IF;
+    -- Conteo: solo se ajusta lo que difiere.
+    n := registrarconteo(1, json_build_array(json_build_object('idinv', inv, 'cantidad', 7)), 'Conteo verificación');
+    IF n <> 1 OR (SELECT stock FROM inventario WHERE id = inv) <> 7 THEN RAISE EXCEPTION 'El conteo no ajustó la existencia'; END IF;
+    n := registrarconteo(1, json_build_array(json_build_object('idinv', inv, 'cantidad', 7)), 'Conteo verificación');
+    IF n <> 0 THEN RAISE EXCEPTION 'El conteo ajustó un producto sin diferencia'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM obtenerajustes() WHERE origen = 'Conteo físico' AND anterior = 10 AND cambio = -3 AND nueva = 7) THEN
+        RAISE EXCEPTION 'El historial no muestra el conteo';
+    END IF;
+    -- Categorías: nombre único, mover productos y no borrar con productos.
+    PERFORM registrarcategoria('Verificación A');
+    BEGIN
+        PERFORM registrarcategoria('verificación a');
+        RAISE EXCEPTION 'Se repitió la categoría';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe la categoría%' THEN RAISE; END IF;
+    END;
+    SELECT id INTO c1 FROM categorias WHERE nombre = 'Verificación A';
+    n := movercategoria(cat, c1);
+    IF n < 1 OR EXISTS (SELECT 1 FROM inventario WHERE idcategoria = cat) THEN RAISE EXCEPTION 'No se movieron los productos'; END IF;
+    BEGIN
+        PERFORM eliminarcategoria(c1);
+        RAISE EXCEPTION 'Se borró una categoría con productos';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La categoría tiene % productos%' THEN RAISE; END IF;
+    END;
+    PERFORM movercategoria(c1, cat);
+    PERFORM eliminarcategoria(c1);
+    IF (SELECT estado FROM categorias WHERE id = c1) THEN RAISE EXCEPTION 'No se borró la categoría vacía'; END IF;
+    RAISE NOTICE 'Inventario y categorías correctos';
+END $$;
+
+-- Compras: registro, factura repetida, anulación y unidades de medida.
+DO $$
+DECLARE
+    inv int; uni int; prov int; antes numeric; cod bigint; u int;
+BEGIN
+    SELECT id, idunidad, stock INTO inv, uni, antes FROM inventario WHERE coalesce(estado, true) ORDER BY id LIMIT 1;
+    SELECT id INTO prov FROM proveedores ORDER BY id LIMIT 1;
+    PERFORM registrarcompra('VERIF-1', '', 0, 1, prov,
+        json_build_array(json_build_object('idinv', inv, 'cant', 4, 'unidad', uni, 'precio', 1.5, 'imp', 0)));
+    SELECT id INTO cod FROM compras WHERE nfactura = 'VERIF-1';
+    IF (SELECT total FROM compras WHERE id = cod) <> 6 THEN RAISE EXCEPTION 'El total de la compra no se recalculó'; END IF;
+    IF (SELECT stock FROM inventario WHERE id = inv) <> antes + 4 THEN RAISE EXCEPTION 'La compra no sumó existencias'; END IF;
+    IF (SELECT importe FROM obtenerdetallecompraconsulta(cod)) <> 6 THEN RAISE EXCEPTION 'Detalle de compra incorrecto'; END IF;
+    BEGIN
+        PERFORM registrarcompra('verif-1', '', 0, 1, prov,
+            json_build_array(json_build_object('idinv', inv, 'cant', 1, 'unidad', uni, 'precio', 1, 'imp', 1)));
+        RAISE EXCEPTION 'Se repitió la factura del proveedor';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya se registró la factura%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarcompra('VERIF-2', '', 0, 1, prov,
+            json_build_array(json_build_object('idinv', inv, 'cant', 0, 'unidad', uni, 'precio', 1, 'imp', 0)));
+        RAISE EXCEPTION 'Se aceptó una cantidad cero';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Las cantidades deben ser mayores que cero%' THEN RAISE; END IF;
+    END;
+    -- Si ya se vendió parte de lo comprado no se puede anular.
+    PERFORM ajustarinventario(inv, -(antes + 1), 'Simula venta', 1, 'Ajuste');
+    BEGIN
+        PERFORM anularcompra(cod, 1, 'Error');
+        RAISE EXCEPTION 'Se anuló una compra ya vendida';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'No se puede anular:%' THEN RAISE; END IF;
+    END;
+    PERFORM ajustarinventario(inv, antes + 1, 'Deshace simulación', 1, 'Ajuste');
+    PERFORM anularcompra(cod, 1, 'Factura equivocada');
+    IF (SELECT stock FROM inventario WHERE id = inv) <> antes THEN RAISE EXCEPTION 'La anulación no devolvió existencias'; END IF;
+    IF (SELECT o.activa FROM obtenercompras() o WHERE o.nfactura = 'VERIF-1') THEN RAISE EXCEPTION 'obtenercompras no muestra la anulación'; END IF;
+    IF (SELECT estado FROM compras WHERE id = cod) THEN RAISE EXCEPTION 'La compra sigue vigente'; END IF;
+    BEGIN
+        PERFORM anularcompra(cod, 1, 'Otra vez');
+        RAISE EXCEPTION 'Se anuló dos veces';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%ya está anulada' THEN RAISE; END IF;
+    END;
+    -- Unidades.
+    u := guardarunidad(0, 'Verificación', 'Ver');
+    BEGIN
+        PERFORM guardarunidad(0, 'VERIFICACIÓN', 'V');
+        RAISE EXCEPTION 'Se repitió la unidad';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe la unidad%' THEN RAISE; END IF;
+    END;
+    PERFORM guardarunidad(u, 'Verificación 2', 'V2');
+    IF (SELECT abreviado FROM unidades WHERE id = u) <> 'V2' THEN RAISE EXCEPTION 'No se editó la unidad'; END IF;
+    BEGIN
+        PERFORM eliminarunidad(uni);
+        RAISE EXCEPTION 'Se borró una unidad en uso';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%no se puede borrar' THEN RAISE; END IF;
+    END;
+    PERFORM eliminarunidad(u);
+    RAISE NOTICE 'Compras y unidades correctas';
+END $$;

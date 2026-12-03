@@ -190,4 +190,106 @@ public class Usuario_modelo {
         }
         return exito;
     }*/
+
+    /** Usuario, nombre del empleado, rol y estado de todos los usuarios (para el listado). */
+    public List<Object[]> ListarResumen() {
+        List<Object[]> lista = new ArrayList<>();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerlistausuarios() }");
+             ResultSet r = cmd.executeQuery()) {
+            while (r.next()) {
+                lista.add(new Object[]{r.getString("nickname"), r.getString("empleado"), r.getString("rol"),
+                    r.getBoolean("estado") ? "Activo" : "Inactivo"});
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return lista;
+    }
+
+    /** Datos completos de un usuario y su empleado, para editarlo. */
+    public Usuario ObtenerDatos(String nickname) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerdatosusuario(?) }")) {
+            cmd.setString(1, nickname);
+            try (ResultSet r = cmd.executeQuery()) {
+                if (r.next()) {
+                    Usuario u = new Usuario();
+                    u.setUsername(r.getString("nickname"));
+                    u.setEstado(r.getBoolean("estado"));
+                    u.setNivel(new Nivel(r.getInt("nivel")));
+                    Empleado e = new Empleado(r.getInt("empleado"));
+                    e.setNombre(r.getString("nombre"));
+                    e.setApellidoPaterno(r.getString("apellido1"));
+                    e.setApellidoMaterno(r.getString("apellido2"));
+                    e.setDui(r.getString("dui"));
+                    e.setNit(r.getString("nit"));
+                    e.setSexo(r.getString("sexo"));
+                    e.setNacimiento(r.getDate("nacimiento"));
+                    e.setDireccion(r.getString("direccion"));
+                    e.setEmail(r.getString("email"));
+                    if (r.getObject("distrito") != null) {
+                        e.setDistrito(new Distrito_modelo().Buscar(r.getInt("distrito")));
+                    }
+                    u.setEmpleado(e);
+                    u.setTelefono(r.getString("telefono"));
+                    return u;
+                }
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+        return null;
+    }
+
+    /** Crea (nuevo) o actualiza el usuario con los datos de su empleado. Clave vacía al editar = no cambiarla. */
+    public boolean Guardar(java.awt.Component padre, Usuario u, boolean nuevo) {
+        Empleado e = u.getEmpleado();
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call guardarusuario(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }")) {
+            cmd.setBoolean(1, nuevo);
+            cmd.setString(2, u.getUsername());
+            cmd.setString(3, u.getPassword());
+            cmd.setInt(4, u.getNivel() == null ? 0 : u.getNivel().getId());
+            cmd.setBoolean(5, u.isEstado());
+            cmd.setString(6, e.getNombre());
+            cmd.setString(7, e.getApellidoPaterno());
+            cmd.setString(8, e.getApellidoMaterno());
+            cmd.setString(9, e.getDui());
+            cmd.setString(10, e.getNit());
+            cmd.setString(11, e.getSexo());
+            if (e.getNacimiento() == null) {
+                cmd.setNull(12, java.sql.Types.DATE);
+            } else {
+                cmd.setDate(12, new java.sql.Date(e.getNacimiento().getTime()));
+            }
+            cmd.setString(13, e.getDireccion());
+            cmd.setString(14, e.getEmail());
+            if (e.getDistrito() == null) {
+                cmd.setNull(15, java.sql.Types.INTEGER);
+            } else {
+                cmd.setInt(15, e.getDistrito().getId());
+            }
+            cmd.setString(16, u.getTelefono());
+            cmd.execute();
+            return true;
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return false;
+        }
+    }
+
+    /** Borra el acceso del usuario (su empleado queda inactivo); no permite borrar el propio. */
+    public boolean Eliminar(java.awt.Component padre, String nickname, String actual) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call eliminarusuario(?, ?) }")) {
+            cmd.setString(1, nickname);
+            cmd.setString(2, actual);
+            cmd.execute();
+            return true;
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return false;
+        }
+    }
 }

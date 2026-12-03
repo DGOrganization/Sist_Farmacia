@@ -70,20 +70,78 @@ public class frmCompra extends javax.swing.JInternalFrame {
             if (encontrado) {
                 JOptionPane.showMessageDialog(this, "Ya se agrego este producto", "Sistemas de Compras y Ventas - Compras", JOptionPane.WARNING_MESSAGE);
             } else {
+                // Costo sugerido: el primer precio registrado (se corrige con "Editar").
+                BigDecimal costo = inventarioActual.getPrecio() == null || inventarioActual.getPrecio().isEmpty()
+                        ? BigDecimal.ZERO : inventarioActual.getPrecio().get(0).getCantidad();
                 Object[] nuevaFila = {
                     inventarioActual,
-                    1,
-                    inventarioActual.getPrecio().get(0).getCantidad(),
-                    new BigDecimal("1").multiply(inventarioActual.getPrecio().get(0).getCantidad()),
+                    BigDecimal.ONE,
+                    costo,
+                    costo,
                     new JButton("¿Quitar?")
                 };
                 modelo.addRow(nuevaFila);
                 jTableDetalleCompra.setModel(modelo);
-                lblProducto.setText("<Producto>");
+                int fila = modelo.getRowCount() - 1;
+                jTableDetalleCompra.setRowSelectionInterval(fila, fila);
+                lblProducto.setText(inventarioActual.toString());
+                lblCodigo.setText(inventarioActual.getCodigoInterno());
                 calcularTotal();
+                editarLinea(fila);
             }
         }
     }
+    /**
+     * Edita cantidad y costo unitario de un producto de la compra. El costo se
+     * escribe libremente; la lista ofrece como referencia los precios del producto.
+     */
+    private void editarLinea(int fila) {
+        if (fila < 0 || fila >= jTableDetalleCompra.getRowCount()) {
+            JOptionPane.showMessageDialog(this, "Seleccione en la tabla el producto a editar",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleCompra.getModel();
+        Inventario inv = (Inventario) modelo.getValueAt(fila, 0);
+        javax.swing.JTextField txtCantidad = new javax.swing.JTextField(modelo.getValueAt(fila, 1).toString(), 10);
+        JComboBox<String> cboCosto = new JComboBox<>();
+        cboCosto.setEditable(true);
+        cboCosto.addItem(new BigDecimal(modelo.getValueAt(fila, 2).toString()).toPlainString());
+        if (inv.getPrecio() != null) {
+            inv.getPrecio().forEach(pr -> {
+                String v = pr.getCantidad().toPlainString();
+                if (!v.equals(cboCosto.getItemAt(0))) cboCosto.addItem(v);
+            });
+        }
+        javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 4, 4));
+        panel.add(new javax.swing.JLabel(inv.toString()));
+        panel.add(new javax.swing.JLabel("Cantidad comprada:"));
+        panel.add(txtCantidad);
+        panel.add(new javax.swing.JLabel("Costo unitario ($):"));
+        panel.add(cboCosto);
+        javax.swing.SwingUtilities.invokeLater(() -> { txtCantidad.requestFocusInWindow(); txtCantidad.selectAll(); });
+        while (true) {
+            if (JOptionPane.showConfirmDialog(this, panel, "Editar producto de la compra", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+                return;
+            }
+            try {
+                BigDecimal cantidad = new BigDecimal(txtCantidad.getText().trim().replace(',', '.'));
+                BigDecimal costo = new BigDecimal(String.valueOf(cboCosto.getEditor().getItem()).trim()
+                        .replace("$", "").replace(',', '.'));
+                if (cantidad.signum() <= 0 || costo.signum() < 0) throw new NumberFormatException();
+                modelo.setValueAt(cantidad, fila, 1);
+                modelo.setValueAt(costo, fila, 2);
+                modelo.setValueAt(cantidad.multiply(costo).setScale(2, RoundingMode.HALF_UP), fila, 3);
+                calcularTotal();
+                return;
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(this, "La cantidad debe ser mayor que cero y el costo un número válido",
+                        new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            }
+        }
+    }
+
     private void calcularTotal() {
         double subtotal = 0;
         //double iva = 0;
@@ -450,50 +508,26 @@ public class frmCompra extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_btnSeleccionarProveedorActionPerformed
 
     private void jTableDetalleCompraMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jTableDetalleCompraMouseClicked
-        // TODO add your handling code here:
         int fila = jTableDetalleCompra.getSelectedRow();
-        if(fila > -1){
+        if (fila > -1) {
             DefaultTableModel modelo = (DefaultTableModel) jTableDetalleCompra.getModel();
             int columna = jTableDetalleCompra.getSelectedColumn();
             Inventario inv = (Inventario) jTableDetalleCompra.getValueAt(fila, 0);
-            switch (columna) {
-                case 1:
-                    {
-                        BigDecimal cantidad = new BigDecimal(JOptionPane.showInputDialog(this, "Digita la nueva cantidad a comprar"));
-                        modelo.setValueAt(cantidad, fila, columna);
-                        BigDecimal importe = cantidad.multiply(new BigDecimal(modelo.getValueAt(fila, 2).toString()));
-                        modelo.setValueAt(importe, fila, 3);
-                        break;
-                    }
-                case 2:
-                    {
-                        JComboBox cbo = new JComboBox(inv.getPrecio().toArray());
-                        JOptionPane.showMessageDialog(this, cbo, "Selecciona el precio con el cual se comprara", JOptionPane.INFORMATION_MESSAGE);
-                        BigDecimal precio = new BigDecimal(cbo.getSelectedItem().toString());
-                        modelo.setValueAt(precio, fila, columna);
-                        BigDecimal importe = precio.multiply(new BigDecimal(modelo.getValueAt(fila, 1).toString()));
-                        modelo.setValueAt(importe, fila, 3);
-                        break;
-                    }
-                case 4:{
-                    if (jTableDetalleCompra.getValueAt(fila, columna) instanceof JButton) {
-                        int respuesta = JOptionPane.showConfirmDialog(this, "¿Estas seguro de eliminar estos datos?", new Gestionar().Leer("Empresa", "nombre"),
-                                JOptionPane.YES_NO_OPTION);
-                        if (respuesta == JOptionPane.YES_OPTION) {
-                            modelo.removeRow(fila);
-                            jTableDetalleCompra.setModel(modelo);
-                            calcularTotal();
-                        }
-                    }
-                    break;
+            lblProducto.setText(inv.toString());
+            lblCodigo.setText(inv.getCodigoInterno());
+            if (columna == 4) {
+                int respuesta = JOptionPane.showConfirmDialog(this, "¿Quitar " + inv + " de la compra?",
+                        new Gestionar().Leer("Empresa", "nombre"), JOptionPane.YES_NO_OPTION);
+                if (respuesta == JOptionPane.YES_OPTION) {
+                    modelo.removeRow(fila);
+                    lblProducto.setText("");
+                    lblCodigo.setText("");
+                    lblTotalProd.setText(String.valueOf(modelo.getRowCount()));
+                    calcularTotal();
                 }
-                default:
-                    lblProducto.setText(inv.toString());
-                    lblCodigo.setText(inv.getCodigoInterno());
-                    break;
+            } else if (columna == 1 || columna == 2 || evt.getClickCount() == 2) {
+                editarLinea(fila);
             }
-            jTableDetalleCompra.setModel(modelo);
-            calcularTotal();
         }
     }//GEN-LAST:event_jTableDetalleCompraMouseClicked
 
@@ -502,7 +536,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
         Compra compra = new Compra();
         if(jTableDetalleCompra.getRowCount() > 0 && prov_actual.getId() > 0 && !txtNFactura.getText().isEmpty()){
             compra.setNumFactura(txtNFactura.getText());
-            compra.setDescripcion("Nada");
+            compra.setDescripcion("");
             compra.setTotal(new BigDecimal(lblTotal.getText()));
             compra.setEmpleado(frmMenu.usuarioActual.getEmpleado());
             compra.setProveedor(prov_actual);
@@ -519,6 +553,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
             if(controlador.Registrar(compra)){
                 JOptionPane.showMessageDialog(this, "Compra registrada", this.title, JOptionPane.INFORMATION_MESSAGE);
                     Validaciones.reiniciarJTable(jTableDetalleCompra);
+                    calcularTotal();
                     txtProveedor.setText("");
                     txtNFactura.setText("");
                     lblTotal.setText("0.00");
@@ -560,7 +595,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_txtProveedorActionPerformed
 
     private void btnEditarProductoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditarProductoActionPerformed
-        // TODO add your handling code here:
+        editarLinea(jTableDetalleCompra.getSelectedRow());
     }//GEN-LAST:event_btnEditarProductoActionPerformed
 
     private void txtNFacturaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtNFacturaActionPerformed

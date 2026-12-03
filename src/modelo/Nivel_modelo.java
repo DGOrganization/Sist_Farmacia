@@ -67,9 +67,10 @@ public class Nivel_modelo {
                         nivel.setEstado(resultado.getBoolean("est"));
                         if (listarMenus) {
                             nivel.setMenus(new Menu_modelo().obtenerMenus(nivel));
-                        }
-                        if (nivel.getMenus().isEmpty()) {
-                            nivel.setMenus(new Menu_modelo().obtenerMenus());
+                            // Rol sin permisos guardados: se muestran todos los menús para configurarlos.
+                            if (nivel.getMenus() == null || nivel.getMenus().isEmpty()) {
+                                nivel.setMenus(new Menu_modelo().obtenerMenus());
+                            }
                         }
                         lista.add(nivel);
                     }

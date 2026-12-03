@@ -5,7 +5,27 @@
  */
 package Vista;
 
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import javax.swing.JButton;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.RowFilter;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import modelo.Inventario_modelo;
+
 /**
+ * Historial de ajustes de inventario (manuales y por conteo físico), con
+ * filtro por fechas y búsqueda, y botón para registrar un ajuste nuevo.
+ *
  *
  * @author Gerard
  */
@@ -16,6 +36,108 @@ public class frmConsultAjustInv extends javax.swing.JInternalFrame {
      */
     public frmConsultAjustInv() {
         initComponents();
+        setTitle("Ajustes de inventario");
+        jLabel3.setText("Buscar:");
+        txtBusqueda.setToolTipText("Producto, categoría, motivo o usuario");
+        btnNuevo = new JButton("Nuevo ajuste", new javax.swing.ImageIcon(getClass().getResource("/Iconos/add32.png")));
+        btnNuevo.setFont(new java.awt.Font("Tahoma", 0, 12));
+        btnNuevo.addActionListener(e -> nuevoAjuste());
+        JPanel barra = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 6));
+        barra.setBackground(new java.awt.Color(153, 153, 153));
+        barra.add(btnNuevo);
+        getContentPane().removeAll();
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().add(barra, BorderLayout.NORTH);
+        getContentPane().add(jPanel1, BorderLayout.CENTER);
+        jTable1.setRowHeight(22);
+        txtBusqueda.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { filtrar(); }
+        });
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_MONTH, -30);
+        listo = false;
+        jdcInicio.setDate(c.getTime());
+        jdcFinal.setDate(new Date());
+        listo = true;
+        cargar();
+        pack();
+    }
+
+    private boolean listo = false;
+    private List<Object[]> ajustes = new ArrayList<>();
+
+    private void cargar() {
+        ajustes = new Inventario_modelo().ListarAjustes();
+        mostrar();
+    }
+
+    private static Date inicioDelDia(Date d) {
+        Calendar c = Calendar.getInstance();
+        c.setTime(d);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTime();
+    }
+
+    private void mostrar() {
+        if (!listo) return;
+        Date desde = jdcInicio.getDate() == null ? null : inicioDelDia(jdcInicio.getDate());
+        Date hasta = null;
+        if (jdcFinal.getDate() != null) {
+            Calendar c = Calendar.getInstance();
+            c.setTime(inicioDelDia(jdcFinal.getDate()));
+            c.add(Calendar.DAY_OF_MONTH, 1);
+            hasta = c.getTime();
+        }
+        DefaultTableModel modelo = new DefaultTableModel(new String[]{"Fecha", "Producto", "Categoría", "Anterior",
+            "Ajuste", "Nueva", "Motivo", "Origen", "Usuario"}, 0) {
+            @Override
+            public boolean isCellEditable(int f, int c) { return false; }
+            @Override
+            public Class<?> getColumnClass(int c) { return c >= 3 && c <= 5 ? BigDecimal.class : String.class; }
+        };
+        SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy HH:mm");
+        for (Object[] a : ajustes) {
+            Timestamp f = (Timestamp) a[0];
+            if (f != null && ((desde != null && f.before(desde)) || (hasta != null && !f.before(hasta)))) continue;
+            modelo.addRow(new Object[]{f == null ? "" : fmt.format(f), a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]});
+        }
+        jTable1.setModel(modelo);
+        jTable1.setRowSorter(new TableRowSorter<>(modelo));
+        jTable1.getColumnModel().getColumn(0).setPreferredWidth(120);
+        jTable1.getColumnModel().getColumn(1).setPreferredWidth(200);
+        jTable1.getColumnModel().getColumn(6).setPreferredWidth(200);
+        filtrar();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void filtrar() {
+        if (!(jTable1.getRowSorter() instanceof TableRowSorter)) return;
+        String texto = txtBusqueda.getText().trim();
+        ((TableRowSorter<DefaultTableModel>) jTable1.getRowSorter()).setRowFilter(texto.isEmpty() ? null
+                : RowFilter.regexFilter("(?iu)" + java.util.regex.Pattern.quote(texto), 1, 2, 6, 7, 8));
+    }
+
+    /** Elige un producto y abre el diálogo de ajuste. */
+    private void nuevoAjuste() {
+        java.awt.Frame f = JOptionPane.getFrameForComponent(this);
+        frmAgregarProducto elegir = new frmAgregarProducto(f, true);
+        elegir.setLocationRelativeTo(null);
+        elegir.setVisible(true);
+        entidades.Inventario inv = elegir.getInv_seleccion();
+        elegir.dispose();
+        if (inv == null || inv.getId() <= 0) return;
+        frmAjustarInvent ajuste = new frmAjustarInvent(f, true);
+        ajuste.setLocationRelativeTo(null);
+        ajuste.setInv(inv);
+        ajuste.setVisible(true);
+        boolean aplicado = ajuste.isAplicado();
+        ajuste.dispose();
+        if (aplicado) cargar();
     }
 
     /**
@@ -145,11 +267,11 @@ public class frmConsultAjustInv extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void jdcInicioPropertyChange(java.beans.PropertyChangeEvent evt) {//GEN-FIRST:event_jdcInicioPropertyChange
-        // TODO add your handling code here:
+        if ("date".equals(evt.getPropertyName())) mostrar();
     }//GEN-LAST:event_jdcInicioPropertyChange
 
     private void jdcFinalPropertyChange(java.beans.PropertyChangeEvent evt) {//GEN-FIRST:event_jdcFinalPropertyChange
-        // TODO add your handling code here:
+        if ("date".equals(evt.getPropertyName())) mostrar();
     }//GEN-LAST:event_jdcFinalPropertyChange
 
 

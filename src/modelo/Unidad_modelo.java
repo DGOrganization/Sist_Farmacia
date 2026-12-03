@@ -75,4 +75,32 @@ public class Unidad_modelo {
         return unidad;
     }
 
+
+    /** Crea (id 0) o modifica una unidad. Devuelve su id, o 0 si la base la rechazó. */
+    public int Guardar(java.awt.Component padre, Unidad u) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call guardarunidad(?, ?, ?) }")) {
+            cmd.setInt(1, u.getId());
+            cmd.setString(2, u.getNombre());
+            cmd.setString(3, u.getAbreviado());
+            try (ResultSet r = cmd.executeQuery()) {
+                return r.next() ? r.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return 0;
+        }
+    }
+
+    public boolean Eliminar(java.awt.Component padre, Unidad u) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call eliminarunidad(?) }")) {
+            cmd.setInt(1, u.getId());
+            cmd.execute();
+            return true;
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return false;
+        }
+    }
 }

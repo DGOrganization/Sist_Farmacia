@@ -36,6 +36,48 @@ public class frmAjustarInvent extends javax.swing.JDialog {
         this.controlador = new Inventario_controlador();
         initComponents();
         inv = new Inventario();
+        setTitle("Ajuste de inventario");
+        jLabel2.setText("Cantidad:");
+        jLabel3.setText("Motivo:");
+        jLabel5.setText("Quedará:");
+        jLabel6.setText("");
+        txtComentario.setToolTipText("Por ejemplo: producto vencido, dañado, regalo del proveedor...");
+        javax.swing.event.DocumentListener cambio = new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { calcular(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { calcular(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { calcular(); }
+        };
+        txtExistencia.getDocument().addDocumentListener(cambio);
+        cboTipo.addActionListener(e -> calcular());
+        getRootPane().setDefaultButton(btnAplicar);
+    }
+
+    private boolean aplicado = false;
+
+    /** true si el ajuste se guardó. */
+    public boolean isAplicado() {
+        return aplicado;
+    }
+
+    /** Cantidad con signo según el tipo (Entrada suma, Salida resta), o null si no es un número válido. */
+    private BigDecimal cambio() {
+        try {
+            BigDecimal c = new BigDecimal(txtExistencia.getText().trim().replace(',', '.'));
+            return cboTipo.getSelectedIndex() == 0 ? c : c.negate();
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private void calcular() {
+        BigDecimal c = cambio();
+        if (c == null || inv.getStock() == null) {
+            jLabel6.setText("");
+            return;
+        }
+        BigDecimal nueva = inv.getStock().add(c);
+        jLabel6.setText(nueva.toPlainString());
+        jLabel6.setForeground(nueva.signum() < 0 ? java.awt.Color.RED : new java.awt.Color(0, 102, 0));
     }
 
     /**
@@ -202,26 +244,27 @@ public class frmAjustarInvent extends javax.swing.JDialog {
     }//GEN-LAST:event_txtExistenciaActionPerformed
 
     private void btnAplicarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAplicarActionPerformed
-        // TODO add your handling code here:
-        if(txtExistencia.getText().isEmpty()){
-            JOptionPane.showMessageDialog(
-                        this, 
-                        "Digita la existencia a modificar", 
-                        new Gestionar().Leer("Empresa", "nombre"), 
-                        JOptionPane.INFORMATION_MESSAGE);
-        } else {
-            BigDecimal diff = new BigDecimal(txtExistencia.getText());
-            if(cboTipo.getSelectedIndex() == 0){
-                diff = BigDecimal.ZERO.subtract(diff);
-            }
-            if(controlador.EditarStock(inv, diff, txtComentario.getText())){
-                JOptionPane.showMessageDialog(
-                        this, 
-                        "Se ha modificado la existencia", 
-                        new Gestionar().Leer("Empresa", "nombre"), 
-                        JOptionPane.INFORMATION_MESSAGE);
-                this.setVisible(false);
-            }
+        String empresa = new Gestionar().Leer("Empresa", "nombre");
+        BigDecimal c = cambio();
+        if (c == null || c.signum() == 0 || (cboTipo.getSelectedIndex() == 0 ? c.signum() < 0 : c.signum() > 0)) {
+            JOptionPane.showMessageDialog(this, "Escriba una cantidad mayor que cero", empresa, JOptionPane.WARNING_MESSAGE);
+            txtExistencia.requestFocus();
+            return;
+        }
+        if (txtComentario.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escriba el motivo del ajuste", empresa, JOptionPane.WARNING_MESSAGE);
+            txtComentario.requestFocus();
+            return;
+        }
+        int empleado = frmMenu.usuarioActual.getEmpleado().getId();
+        BigDecimal nueva = new modelo.Inventario_modelo().Ajustar(this, inv.getId(), c, txtComentario.getText().trim(),
+                empleado, "Ajuste");
+        if (nueva != null) {
+            aplicado = true;
+            inv.setStock(nueva);
+            JOptionPane.showMessageDialog(this, "Existencia actualizada: " + nueva.toPlainString(), empresa,
+                    JOptionPane.INFORMATION_MESSAGE);
+            this.setVisible(false);
         }
     }//GEN-LAST:event_btnAplicarActionPerformed
 

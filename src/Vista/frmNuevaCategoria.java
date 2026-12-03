@@ -117,28 +117,25 @@ public class frmNuevaCategoria extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
-        // TODO add your handling code here:
-        if(!txtNombre.getText().isEmpty()){
-            categoria.setNombre(txtNombre.getText().trim());
-            if(isEditar() == false){
-                if(controlador.Registrar(categoria)){
-                    JOptionPane.showMessageDialog(this,
-                            "El registro ha sido ingresado exitosamente",
-                            new Gestionar().Leer("Empresa", "nombre"),
-                            JOptionPane.INFORMATION_MESSAGE);
-                }
-            } else {
-                int respuesta = JOptionPane.showConfirmDialog(this, "¿Estas seguro de editar estos datos?", new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.YES_NO_OPTION);
-                if (respuesta == JOptionPane.YES_OPTION) {
-                    if (controlador.Editar(categoria)) {
-                        JOptionPane.showMessageDialog(this,
-                            "El registro ha sido actualizado exitosamente",
-                            new Gestionar().Leer("Empresa", "nombre"),
-                            JOptionPane.INFORMATION_MESSAGE);
-                    }
-                }
-            }
+        String nombre = txtNombre.getText().trim();
+        if (nombre.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escriba el nombre de la categoría",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            txtNombre.requestFocus();
+            return;
+        }
+        categoria.setNombre(nombre);
+        boolean ok;
+        if (!isEditar()) {
+            ok = controlador.Registrar(categoria);
+        } else {
+            ok = controlador.Editar(categoria);
+        }
+        // Si la base rechazó el nombre (por ejemplo, repetido) el diálogo queda abierto para corregirlo.
+        if (ok) {
+            JOptionPane.showMessageDialog(this,
+                    isEditar() ? "La categoría ha sido actualizada" : "La categoría ha sido registrada",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.INFORMATION_MESSAGE);
             this.setVisible(false);
         }
     }//GEN-LAST:event_btnGuardarActionPerformed
