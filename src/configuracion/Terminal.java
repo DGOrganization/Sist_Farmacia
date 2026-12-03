@@ -12,6 +12,9 @@ public final class Terminal {
     }
 
     private static String leer(String clave, String porDefecto) {
+        if (!new java.io.File(ARCHIVO + ".properties").exists()) {
+            return porDefecto;
+        }
         String valor = new Gestionar().Leer(ARCHIVO, clave);
         return valor == null || valor.isBlank() ? porDefecto : valor.trim();
     }

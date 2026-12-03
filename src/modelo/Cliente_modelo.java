@@ -248,4 +248,40 @@ public class Cliente_modelo {
         }
         return exito;
     }
+
+    /** Completa NRC, NIT y giro del cliente (datos para Crédito Fiscal). */
+    public void CargarDatosFiscales(Cliente pCliente) {
+        if (pCliente.esConsumidorFinal()) {
+            return;
+        }
+        try (Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call obtenerdatosfiscales(?) }")) {
+            cmd.setInt(1, pCliente.getId());
+            try (ResultSet r = cmd.executeQuery()) {
+                if (r.next()) {
+                    pCliente.setNrc(r.getString("nrc"));
+                    pCliente.setNit(r.getString("nit"));
+                    pCliente.setGiro(r.getString("giro"));
+                }
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+        }
+    }
+
+    /** Guarda NRC, NIT y giro del cliente; avisa si falta alguno. */
+    public boolean GuardarDatosFiscales(java.awt.Component padre, Cliente pCliente) {
+        try (Connection conn = new Conexion().getConnection();
+             CallableStatement cmd = conn.prepareCall("{ call guardardatosfiscales(?, ?, ?, ?) }")) {
+            cmd.setInt(1, pCliente.getId());
+            cmd.setString(2, pCliente.getNrc());
+            cmd.setString(3, pCliente.getNit());
+            cmd.setString(4, pCliente.getGiro());
+            cmd.execute();
+            return true;
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return false;
+        }
+    }
 }

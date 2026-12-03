@@ -5,8 +5,25 @@
  */
 package Vista;
 
+import controlador.Caja_controlador;
+import entidades.MovimientoCaja;
+import entidades.ResumenCaja;
+import entidades.TurnoCaja;
+import impresion.Comprobantes;
+import impresion.VistaPrevia;
+import java.awt.FlowLayout;
 import java.awt.Frame;
+import java.awt.GridLayout;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
+import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
 
 /**
  *
@@ -19,6 +36,156 @@ public class frmcorteCaja extends javax.swing.JInternalFrame {
      */
     public frmcorteCaja() {
         initComponents();
+        controlador = new Caja_controlador(this);
+        setTitle("Corte de Caja");
+        btnHacerCorte.setText("Turno actual");
+        btnHacerCorte.setToolTipText("Muestra el corte del turno abierto en esta caja");
+        btnCorte.setToolTipText("Muestra el corte de todos los turnos de la fecha elegida en \"Del:\"");
+        btnImprimir.setToolTipText("Imprime el corte que se está mostrando");
+        btnImprimir.addActionListener(e -> imprimir());
+        btnEntrada.addActionListener(e -> registrarMovimiento('E'));
+        btnSalida.addActionListener(e -> registrarMovimiento('S'));
+        btnEntrada.setToolTipText("Dinero que entra a la caja sin ser venta (por ejemplo, cambio)");
+        btnSalida.setToolTipText("Dinero que sale de la caja (pagos, retiros)");
+        // Panel de botones con espacio para Entrada y Salida de efectivo.
+        jPanel2.removeAll();
+        jPanel2.setLayout(new FlowLayout(FlowLayout.CENTER, 10, 12));
+        for (JButton b : new JButton[]{btnHacerCorte, btnEntrada, btnSalida, btnCorte, btnImprimir, btnCerrarCaja}) {
+            b.setFont(btnHacerCorte.getFont());
+            jPanel2.add(b);
+        }
+        jLabel15.setText("Cajero:");
+        jDateChooser1.setDate(new Date());
+        actualizar();
+    }
+
+    private final Caja_controlador controlador;
+    private final JButton btnEntrada = new JButton("Entrada de efectivo");
+    private final JButton btnSalida = new JButton("Salida de efectivo");
+    /** Turno abierto en la caja de este equipo (null si está cerrada). */
+    private TurnoCaja turnoAbierto;
+    /** Lo que se está mostrando: el turno abierto o el día elegido. */
+    private ResumenCaja resumen;
+    private Date diaMostrado;
+    private static final SimpleDateFormat FECHA = new SimpleDateFormat("dd/MM/yyyy");
+    private static final SimpleDateFormat HORA = new SimpleDateFormat("hh:mm a");
+
+    /** Vuelve a leer el turno abierto y muestra su corte; si la caja está cerrada, el corte de hoy. */
+    public final void actualizar() {
+        turnoAbierto = controlador.TurnoAbierto();
+        boolean abierta = turnoAbierto != null;
+        btnEntrada.setEnabled(abierta);
+        btnSalida.setEnabled(abierta);
+        btnCerrarCaja.setEnabled(abierta);
+        if (abierta) {
+            mostrarTurno();
+        } else {
+            mostrarDia(new Date());
+            jLabel26.setText("(Caja cerrada: corte del día)");
+        }
+    }
+
+    private void mostrarTurno() {
+        diaMostrado = null;
+        resumen = controlador.Resumen(turnoAbierto);
+        jLabel2.setText(turnoAbierto.getNombreCaja());
+        jLabel16.setText(turnoAbierto.getNombreEmpleado());
+        jLabel22.setText("Abierto el:");
+        jLabel23.setText(turnoAbierto.getApertura() == null ? "" : FECHA.format(turnoAbierto.getApertura()));
+        jLabel24.setText("a las");
+        jLabel25.setText(turnoAbierto.getApertura() == null ? "" : HORA.format(turnoAbierto.getApertura()));
+        jLabel26.setText("(Turno actual N° " + turnoAbierto.getId() + ")");
+        pintar();
+    }
+
+    private void mostrarDia(Date dia) {
+        diaMostrado = dia;
+        LocalDate fecha = dia.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        int turnos = controlador.TurnosDia(fecha).length;
+        resumen = controlador.ResumenDia(fecha);
+        if (turnoAbierto != null) {
+            jLabel2.setText(turnoAbierto.getNombreCaja());
+        } else {
+            jLabel2.setText("Caja " + configuracion.Terminal.getCaja());
+        }
+        jLabel16.setText("Todos los cajeros");
+        jLabel22.setText("Del día:");
+        jLabel23.setText(FECHA.format(dia));
+        jLabel24.setText("");
+        jLabel25.setText(turnos + (turnos == 1 ? " turno" : " turnos"));
+        jLabel26.setText("(Corte del día)");
+        pintar();
+    }
+
+    private void pintar() {
+        ResumenCaja r = resumen == null ? new ResumenCaja() : resumen;
+        jLabel8.setText(Montos.formato(r.getVentasNetas()));
+        jLabel8.setToolTipText(r.getNumeroVentas() + " ventas por " + Montos.formato(r.getVentas())
+                + ", devoluciones " + Montos.formato(r.getDevoluciones()));
+        jLabel10.setText(Montos.formato(r.getGanancia()));
+        jLabel17.setText(Montos.formato(r.getFondo()));
+        jLabel18.setText(Montos.formato(r.getVentas()));
+        jLabel19.setText(Montos.formato(r.getDevoluciones()));
+        jLabel20.setText(Montos.formato(r.getFondo().add(r.getVentas()).subtract(r.getDevoluciones())));
+        jLabel29.setText(Montos.formato(r.getEntradas()));
+        jLabel30.setText(Montos.formato(r.getSalidas()));
+        jLabel31.setText(Montos.formato(r.getEntradas().subtract(r.getSalidas())));
+        jLabel11.setText("Dinero en caja - efectivo esperado: " + Montos.formato(r.getEsperado()));
+    }
+
+    /** Efectivo esperado que se muestra (para pruebas y para el cierre). */
+    public ResumenCaja getResumen() {
+        return resumen;
+    }
+
+    private void imprimir() {
+        if (resumen == null) {
+            return;
+        }
+        VistaPrevia.mostrar(this, diaMostrado == null
+                ? Comprobantes.corte(turnoAbierto, null, resumen, null, null)
+                : Comprobantes.corte(null, diaMostrado, resumen, null, null));
+    }
+
+    /** Entrada ('E') o salida ('S') de efectivo del turno abierto. */
+    private void registrarMovimiento(char tipo) {
+        String titulo = tipo == 'E' ? "Entrada de efectivo" : "Salida de efectivo";
+        JTextField txtMonto = new JTextField(10);
+        txtMonto.setName("txtMonto");
+        JTextField txtConcepto = new JTextField(24);
+        txtConcepto.setName("txtConcepto");
+        JPanel panel = new JPanel(new GridLayout(0, 1, 4, 4));
+        panel.add(new JLabel("Monto:"));
+        panel.add(txtMonto);
+        panel.add(new JLabel(tipo == 'E' ? "Concepto (por ejemplo, cambio en monedas):" : "Concepto (por ejemplo, pago de agua):"));
+        panel.add(txtConcepto);
+        while (true) {
+            int op = JOptionPane.showConfirmDialog(this, panel, titulo, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (op != JOptionPane.OK_OPTION) {
+                return;
+            }
+            BigDecimal monto = Montos.leer(txtMonto.getText());
+            if (monto == null || monto.signum() <= 0) {
+                JOptionPane.showMessageDialog(this, "Escriba un monto mayor que cero, por ejemplo 10.00", titulo, JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            if (txtConcepto.getText().isBlank()) {
+                JOptionPane.showMessageDialog(this, "Escriba el concepto del movimiento", titulo, JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            MovimientoCaja mov = new MovimientoCaja(tipo, monto, txtConcepto.getText().trim());
+            if (controlador.RegistrarMovimiento(frmMenu.usuarioActual.getEmpleado().getId(), mov)) {
+                TurnoCaja turno = turnoAbierto;
+                actualizar();
+                Object[] opciones = {"Imprimir comprobante", "Aceptar"};
+                int r = JOptionPane.showOptionDialog(this, titulo + " registrada: " + Montos.formato(monto), titulo,
+                        JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, opciones, opciones[1]);
+                if (r == 0) {
+                    VistaPrevia.mostrar(this, Comprobantes.movimiento(turno, mov, frmMenu.usuarioActual.getEmpleado().toString()));
+                }
+            }
+            return;
+        }
     }
 
     /**
@@ -419,18 +586,39 @@ public class frmcorteCaja extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnHacerCorteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnHacerCorteActionPerformed
-        // TODO add your handling code here:
+        actualizar();
+        if (turnoAbierto == null) {
+            JOptionPane.showMessageDialog(this, "La caja está cerrada. Ábrala en Operaciones > Caja.\nSe muestra el corte de hoy.",
+                    getTitle(), JOptionPane.INFORMATION_MESSAGE);
+        }
     }//GEN-LAST:event_btnHacerCorteActionPerformed
 
     private void btnCorteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCorteActionPerformed
-        // TODO add your handling code here:
+        Date dia = jDateChooser1.getDate();
+        if (dia == null) {
+            dia = new Date();
+            jDateChooser1.setDate(dia);
+        }
+        mostrarDia(dia);
     }//GEN-LAST:event_btnCorteActionPerformed
 
     private void btnCerrarCajaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCerrarCajaActionPerformed
-        // TODO add your handling code here:
+        actualizar();
+        if (turnoAbierto == null) {
+            JOptionPane.showMessageDialog(this, "La caja ya está cerrada", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        TurnoCaja turno = turnoAbierto;
+        ResumenCaja r = resumen;
         Frame f = JOptionPane.getFrameForComponent(this);
         frmCerrarCaja dialog = new frmCerrarCaja(f, true);
+        dialog.cargar(turno, r);
         dialog.setVisible(true);
+        dialog.dispose();
+        if (dialog.isCerrado()) {
+            actualizar();
+            VistaPrevia.mostrar(this, Comprobantes.corte(turno, null, r, dialog.getContado(), dialog.getDiferencia()));
+        }
     }//GEN-LAST:event_btnCerrarCajaActionPerformed
 
 

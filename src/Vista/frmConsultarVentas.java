@@ -36,17 +36,42 @@ public class frmConsultarVentas extends javax.swing.JInternalFrame {
         ventaList = controlador.Obtener();
         cargarDatos(ventaList);
         changeText();
+        // Botón para volver a imprimir el ticket, la factura o el crédito fiscal.
+        btnReimprimir.setFont(btnAnular.getFont());
+        btnReimprimir.setToolTipText("Vista previa e impresión del comprobante de la venta seleccionada");
+        btnReimprimir.addActionListener(e -> reimprimir());
+        jPanel2.removeAll();
+        jPanel2.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 60, 12));
+        for (javax.swing.JButton b : new javax.swing.JButton[]{btnDetalle, btnReimprimir, btnAnular}) {
+            b.setPreferredSize(new java.awt.Dimension(b.getPreferredSize().width + 10, 41));
+            jPanel2.add(b);
+        }
+    }
+
+    private final javax.swing.JButton btnReimprimir = new javax.swing.JButton("Reimprimir");
+
+    private void reimprimir() {
+        int fila = jtVentas.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Selecciona una venta primero",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Venta venta = (Venta) jtVentas.getValueAt(fila, 0);
+        impresion.VistaPrevia.mostrar(this, impresion.Comprobantes.venta(venta));
     }
     
     private void cargarDatos(List<Venta> lista){
-        String[] columnas = {"N° Factura", "Fecha", "Total", "Cambio", "Empleado", "Estado"};
+        String[] columnas = {"N° Documento", "Tipo", "Fecha", "Cliente", "Total", "Cambio", "Empleado", "Estado"};
         Validaciones.reiniciarJTable(jtVentas);
         DefaultTableModel modelo = new DefaultTableModelImpl();
         modelo.setColumnIdentifiers(columnas);
         lista.stream().forEach((Venta datos) -> {
             Object[] nuevaFila = {
                 datos,
-                new SimpleDateFormat("dd-MM-yyyy HH:mm:ss a").format(datos.getFecha().getTime()),
+                datos.getTipo() == null ? "" : datos.getTipo().getNombre(),
+                new SimpleDateFormat("dd-MM-yyyy hh:mm:ss a").format(datos.getFecha().getTime()),
+                datos.getCliente(),
                 datos.getTotal(),
                 datos.getCambio(),
                 datos.getEmpleado(),

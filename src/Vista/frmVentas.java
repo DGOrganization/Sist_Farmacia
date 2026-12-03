@@ -52,7 +52,26 @@ public class frmVentas extends javax.swing.JInternalFrame {
         jTableDetalleVenta.setModel(modelo);
         txtEmpleado.setText(frmMenu.usuarioActual.getEmpleado().toString());
         controlador = new Venta_controlador();
-        clienteActual = new Cliente();    
+        consumidorFinal();
+        // Menú del campo cliente: volver a "Consumidor final" o buscar un cliente.
+        javax.swing.JPopupMenu menuCliente = new javax.swing.JPopupMenu();
+        javax.swing.JMenuItem itemCF = new javax.swing.JMenuItem("Consumidor final");
+        itemCF.addActionListener(e -> consumidorFinal());
+        javax.swing.JMenuItem itemBuscar = new javax.swing.JMenuItem("Buscar cliente...");
+        itemBuscar.addActionListener(e -> elegirCliente());
+        menuCliente.add(itemCF);
+        menuCliente.add(itemBuscar);
+        txtCliente.setComponentPopupMenu(menuCliente);
+        txtCliente.setToolTipText("Clic para elegir un cliente; clic derecho o Supr para volver a Consumidor final");
+        txtCliente.addKeyListener(new java.awt.event.KeyAdapter() {
+            @Override
+            public void keyPressed(java.awt.event.KeyEvent e) {
+                if (e.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE || e.getKeyCode() == java.awt.event.KeyEvent.VK_BACK_SPACE) {
+                    consumidorFinal();
+                }
+            }
+        });
+        prepararNumero();
         ActionListener updateClockAction = (ActionEvent e) -> {
             Locale local = Locale.of("es", "SV");
             SimpleDateFormat formateador = new SimpleDateFormat("dd 'de' MMMM 'de' yyyy - hh:mm:ss a", local);
@@ -62,6 +81,99 @@ public class frmVentas extends javax.swing.JInternalFrame {
         t.start();
     }
     
+
+    /** Venta sin cliente registrado (ticket o factura de consumidor final). */
+    private void consumidorFinal() {
+        clienteActual = new Cliente();
+        txtCliente.setText(clienteActual.toString());
+    }
+
+    /** Abre la búsqueda de clientes; si se cancela, se conserva el cliente actual. */
+    private void elegirCliente() {
+        Frame f = JOptionPane.getFrameForComponent(this);
+        frmAgregarCliente frm = new frmAgregarCliente(f, true);
+        frm.setVisible(true);
+        if (frm.getCliente() != null && frm.getCliente().getId() != 0) {
+            clienteActual = frm.getCliente();
+            txtCliente.setText(clienteActual.toString());
+        }
+        frm.dispose();
+    }
+
+    private int tipoDocumento() {
+        // 1 Ticket, 2 Factura, 3 Crédito Fiscal: mismo orden que la tabla tipoventas.
+        return cboTipoVenta.getSelectedIndex() + 1;
+    }
+
+    /** El ticket se numera solo; la factura y el crédito fiscal sugieren el siguiente número del talonario. */
+    private void prepararNumero() {
+        if (tipoDocumento() == 1) {
+            jLabel20.setText("N° de Ticket:");
+            txtNFactura.setText("");
+            txtNFactura.setEnabled(false);
+            txtNFactura.setToolTipText("Se asigna automáticamente al guardar");
+        } else {
+            jLabel20.setText(tipoDocumento() == 2 ? "N° de Factura:" : "N° de CCF:");
+            txtNFactura.setEnabled(true);
+            txtNFactura.setText(controlador.SiguienteNumero(tipoDocumento()));
+            txtNFactura.setToolTipText("Número impreso en el formulario del talonario; se sugiere el siguiente");
+        }
+    }
+
+    /** El Crédito Fiscal requiere NRC, NIT y giro del cliente: si faltan, se piden y se guardan. */
+    private boolean completarDatosFiscales() {
+        modelo.Cliente_modelo cm = new modelo.Cliente_modelo();
+        cm.CargarDatosFiscales(clienteActual);
+        if (clienteActual.tieneDatosFiscales()) {
+            return true;
+        }
+        javax.swing.JTextField txtNrc = new javax.swing.JTextField(clienteActual.getNrc() == null ? "" : clienteActual.getNrc(), 18);
+        txtNrc.setName("txtNrc");
+        javax.swing.JTextField txtNit = new javax.swing.JTextField(clienteActual.getNit() == null ? "" : clienteActual.getNit().trim(), 18);
+        txtNit.setName("txtNit");
+        javax.swing.JTextField txtGiro = new javax.swing.JTextField(clienteActual.getGiro() == null ? "" : clienteActual.getGiro(), 28);
+        txtGiro.setName("txtGiro");
+        javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 4, 4));
+        panel.add(new javax.swing.JLabel("<html>Para emitir Crédito Fiscal a <b>" + clienteActual + "</b> complete sus datos:</html>"));
+        panel.add(new javax.swing.JLabel("NRC:"));
+        panel.add(txtNrc);
+        panel.add(new javax.swing.JLabel("NIT:"));
+        panel.add(txtNit);
+        panel.add(new javax.swing.JLabel("Giro o actividad económica:"));
+        panel.add(txtGiro);
+        while (true) {
+            int op = JOptionPane.showConfirmDialog(this, panel, "Datos para Crédito Fiscal", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (op != JOptionPane.OK_OPTION) {
+                return false;
+            }
+            clienteActual.setNrc(txtNrc.getText().trim());
+            clienteActual.setNit(txtNit.getText().trim());
+            clienteActual.setGiro(txtGiro.getText().trim());
+            if (cm.GuardarDatosFiscales(this, clienteActual)) {
+                return true;
+            }
+        }
+    }
+
+    /** Imprime el comprobante de la venta recién registrada según la configuración del equipo. */
+    private void imprimirComprobante(Venta venta) {
+        impresion.Documento doc = impresion.Comprobantes.venta(venta);
+        String mensaje = "Venta registrada: " + cboTipoVenta.getItemAt(venta.getTipo().getId() - 1) + " N° " + venta.getNFactura()
+                + "\nCambio: " + Montos.formato(venta.getCambio());
+        if (configuracion.Terminal.isImprimirAlVender()) {
+            impresion.Impresora.imprimir(this, doc);
+            JOptionPane.showMessageDialog(this, mensaje, this.title, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Object[] opciones = {"Imprimir", "Vista previa", "No imprimir"};
+        int op = JOptionPane.showOptionDialog(this, mensaje + "\n\n¿Imprimir el comprobante?", this.title,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, opciones, opciones[0]);
+        if (op == 0) {
+            impresion.Impresora.imprimir(this, doc);
+        } else if (op == 1) {
+            impresion.VistaPrevia.mostrar(this, doc);
+        }
+    }
 
     private void addDetalle(Inventario inventarioActual) {
         DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
@@ -751,13 +863,37 @@ public class frmVentas extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_btnSeleccionarPrecioActionPerformed
 
     private void btnGuardarVentaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarVentaActionPerformed
-        // TODO add your handling code here:
+        if (jTableDetalleVenta.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(this, "Agrega productos primero",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int tipo = tipoDocumento();
+        if (tipo == 3) {
+            if (clienteActual.esConsumidorFinal()) {
+                JOptionPane.showMessageDialog(this, "El Crédito Fiscal se emite a un cliente con NRC: elige el cliente",
+                        new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+                elegirCliente();
+                if (clienteActual.esConsumidorFinal()) {
+                    return;
+                }
+            }
+            if (!completarDatosFiscales()) {
+                return;
+            }
+        }
+        if (tipo != 1 && txtNFactura.getText().isBlank()) {
+            JOptionPane.showMessageDialog(this,
+                    "Escribe el número de " + cboTipoVenta.getSelectedItem() + " impreso en el talonario",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            txtNFactura.requestFocus();
+            return;
+        }
         Frame f = JOptionPane.getFrameForComponent(this);
         frmPagoVenta frm = new frmPagoVenta(f, true);
         Venta venta = new Venta();
         venta.setCliente(clienteActual);
-        // Tipo de documento según el selector (1 Ticket, 2 Factura, 3 Crédito Fiscal: mismo orden que la tabla tipoventas).
-        venta.setTipo(new Tipo_Venta(cboTipoVenta.getSelectedIndex() + 1));
+        venta.setTipo(new Tipo_Venta(tipo));
         venta.setEmpleado(frmMenu.usuarioActual.getEmpleado());
         venta.setObservacion(txtComentarios.getText());
         venta.setFecha(new Date());
@@ -777,47 +913,28 @@ public class frmVentas extends javax.swing.JInternalFrame {
             detalles.add(detalle);
         }
         venta.setDetalle(detalles);
-        if (txtNFactura.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                    "La venta es por Credito Fiscal o Factura de consumidor final y es obligatorio poner numero de factura",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.WARNING_MESSAGE);
-        } else {
-            venta.setNFactura(txtNFactura.getText());
-            if (jTableDetalleVenta.getRowCount() > 0 && clienteActual.getId() > 0) {
-                frm.setVentaActual(venta);
-                frm.setLocationRelativeTo(null);
-                frm.setVisible(true);
-                if (frm.isVisible() == false) {
-                    if(frm.getVentaActual().getCambio().compareTo(BigDecimal.ZERO) > -1){
-                        venta.setCambio(frm.getVentaActual().getCambio());
-                        if (controlador.Registrar(venta)) {
-                            JOptionPane.showMessageDialog(this, "Venta registrada", this.title, JOptionPane.INFORMATION_MESSAGE);
-                            Validaciones.reiniciarJTable(jTableDetalleVenta);
-                            txtCliente.setText("");
-                            txtComentarios.setText("");
-                            lblTotal.setText("0.00");
-                            lblImagen.setIcon(null);
-                            lblImagen.setText("Selecciona un producto");
-                            txtNFactura.setText("");
-                            lblCodigo.setText("");
-                        }
-                    }
-                }
-            } else if (clienteActual.getId() == 0) {
-                JOptionPane.showMessageDialog(this,
-                        "Agrega al cliente",
-                        new Gestionar().Leer("Empresa", "nombre"),
-                        JOptionPane.WARNING_MESSAGE);
-            } else {
-                JOptionPane.showMessageDialog(this,
-                        "Agrega Productos primero",
-                        new Gestionar().Leer("Empresa", "nombre"),
-                        JOptionPane.WARNING_MESSAGE);
-            }
+        // El ticket vacío lo numera la base al guardar.
+        venta.setNFactura(tipo == 1 ? "" : txtNFactura.getText().trim());
+        frm.setVentaActual(venta);
+        frm.setLocationRelativeTo(null);
+        frm.setVisible(true);
+        frm.dispose();
+        if (!frm.isAceptado() || frm.getVentaActual().getCambio() == null
+                || frm.getVentaActual().getCambio().compareTo(BigDecimal.ZERO) < 0) {
+            return;
         }
-        
-        
+        venta.setCambio(frm.getVentaActual().getCambio());
+        if (controlador.Registrar(venta)) {
+            Validaciones.reiniciarJTable(jTableDetalleVenta);
+            txtComentarios.setText("");
+            calcularTotal();
+            lblImagen.setIcon(null);
+            lblImagen.setText("Selecciona un producto");
+            lblCodigo.setText("");
+            consumidorFinal();
+            prepararNumero();
+            imprimirComprobante(venta);
+        }
     }//GEN-LAST:event_btnGuardarVentaActionPerformed
 
     private void jTableDetalleVentaMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jTableDetalleVentaMouseClicked
@@ -868,55 +985,38 @@ public class frmVentas extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_btnHacerDescuentoActionPerformed
 
     private void btnBuscarClienteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnBuscarClienteActionPerformed
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmAgregarCliente frm = new frmAgregarCliente(f, true);
-        frm.setVisible(true);
-        if (frm.isVisible() == false) {
-            if(frm.getCliente().getId() != 0){
-                clienteActual = frm.getCliente();
-                txtCliente.setText(clienteActual.toString());
-            }
-            frm.dispose();
-        }
+        elegirCliente();
     }//GEN-LAST:event_btnBuscarClienteActionPerformed
 
     private void formInternalFrameOpened(javax.swing.event.InternalFrameEvent evt) {//GEN-FIRST:event_formInternalFrameOpened
-        // TODO add your handling code here:
+        // Sin caja abierta no se puede vender: se ofrece abrirla al entrar.
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (new controlador.Caja_controlador(this).TurnoAbierto() == null) {
+                int op = JOptionPane.showConfirmDialog(this, "La caja está cerrada y no se puede vender.\n¿Desea abrirla ahora?",
+                        this.title, JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                if (op == JOptionPane.YES_OPTION) {
+                    frmIniciarCaja dialog = new frmIniciarCaja(JOptionPane.getFrameForComponent(this), true);
+                    dialog.setVisible(true);
+                    dialog.dispose();
+                }
+            }
+        });
     }//GEN-LAST:event_formInternalFrameOpened
 
     private void txtClienteMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_txtClienteMouseClicked
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmAgregarCliente frm = new frmAgregarCliente(f, true);
-        frm.setVisible(true);
-        if (frm.isVisible() == false) {
-            clienteActual = frm.getCliente();
-            txtCliente.setText(clienteActual.toString());
-            frm.dispose();
-        }
+        elegirCliente();
     }//GEN-LAST:event_txtClienteMouseClicked
 
     private void cboTipoVentaItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboTipoVentaItemStateChanged
-        // TODO add your handling code here:
-        if(cboTipoVenta.getSelectedItem().toString().equals("Ticket")){
-            jLabel20.setText("N° Correlativo");
-        } else {
-            jLabel20.setText("N° Factura");
+        if (evt.getStateChange() != java.awt.event.ItemEvent.SELECTED) {
+            return;
         }
+        prepararNumero();
         calcularTotal();
     }//GEN-LAST:event_cboTipoVentaItemStateChanged
 
     private void txtClienteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtClienteActionPerformed
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmAgregarCliente frm = new frmAgregarCliente(f, true);
-        frm.setVisible(true);
-        if (frm.isVisible() == false) {
-            clienteActual = frm.getCliente();
-            txtCliente.setText(clienteActual.toString());
-            frm.dispose();
-        }
+        elegirCliente();
     }//GEN-LAST:event_txtClienteActionPerformed
 
     private void btnQuitarProductoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnQuitarProductoActionPerformed

@@ -394,42 +394,7 @@ BEGIN
 END
 $BODY$ LANGUAGE plpgsql;
 
--- Ventas: quedan ligadas al turno abierto; sin caja abierta no se puede vender.
--- Devuelve el número de la venta (para imprimir el comprobante).
-DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint);
-DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint, int);
-CREATE OR REPLACE FUNCTION public.registrarventa(
-    cliente int, empleado int, tot numeric, camb numeric, comentario text, ltr text, detalles json,
-    subtot numeric, iva numeric, nfact varchar, tipo bigint, caja int DEFAULT NULL)
-  RETURNS bigint AS
-$BODY$
-DECLARE
-    codventa bigint;
-    turno int;
-BEGIN
-    IF json_array_length(detalles) = 0 THEN
-        RAISE EXCEPTION 'La venta no tiene productos';
-    END IF;
-    turno := turnoabierto(caja);
-    IF turno IS NULL THEN
-        RAISE EXCEPTION 'La caja está cerrada: ábrala en Operaciones > Caja antes de vender';
-    END IF;
-    INSERT INTO ventas (fecha, total, cambio, observacion, letra, idempleado, idcliente, subtotal, iva, nfactura,
-                        idtipoventa, idcorte)
-    VALUES (now(), tot, camb, comentario, ltr, empleado, cliente, subtot, iva, nfact, tipo, turno)
-    RETURNING id INTO codventa;
-
-    INSERT INTO detalleventas (idventa, idinventario, cantidad, idunidad, preciounitario, importe, descporcentaje)
-    SELECT codventa, tbl.idinv, tbl.cant, tbl.unidad, tbl.precio, tbl.imp, tbl.descpor
-    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
-
-    UPDATE inventario i SET stock = i.stock - tbl.cant
-    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric)
-    WHERE i.id = tbl.idinv;
-    RETURN codventa;
-END
-$BODY$
-  LANGUAGE plpgsql;
+-- registrarventa(): definida en la sección 8 (consumidor final y numeración de documentos).
 
 -- Anular una venta: antes solo cambiaba el estado, sin devolver los productos
 -- al inventario. Ahora los devuelve y registra la devolución del efectivo en el
@@ -460,3 +425,116 @@ BEGIN
     WHERE i.id = d.idinventario;
 END
 $BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 8. Consumidor final, datos para Crédito Fiscal y numeración
+--    Antes toda venta exigía elegir un cliente. Ahora el Ticket y la Factura
+--    se pueden emitir a "Consumidor final" (sin cliente); el Crédito Fiscal
+--    exige un cliente con NRC, NIT y giro, que se guardan en el cliente.
+--    El número de documento se sugiere (último + 1) y no puede repetirse
+--    dentro del mismo tipo; el ticket se numera solo si se deja vacío.
+-- ---------------------------------------------------------------------
+ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS nrc varchar(20);
+ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS giro varchar(150);
+
+CREATE OR REPLACE FUNCTION public.obtenerdatosfiscales(cliente int)
+  RETURNS TABLE (nrc varchar, nit varchar, giro varchar) AS
+$$
+    SELECT c.nrc, nullif(btrim(p.nit), '')::varchar, c.giro
+    FROM clientes c JOIN personas p ON p.id = c.idpersona
+    WHERE c.id = cliente
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.guardardatosfiscales(cliente int, pnrc varchar, pnit varchar, pgiro varchar)
+  RETURNS void AS
+$BODY$
+BEGIN
+    IF nullif(btrim(pnrc), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el NRC del cliente';
+    END IF;
+    IF nullif(btrim(pnit), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el NIT del cliente';
+    END IF;
+    IF nullif(btrim(pgiro), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el giro o actividad económica del cliente';
+    END IF;
+    IF length(btrim(pnit)) > 17 THEN
+        RAISE EXCEPTION 'El NIT no puede tener más de 17 caracteres';
+    END IF;
+    UPDATE clientes SET nrc = btrim(pnrc), giro = btrim(pgiro) WHERE id = cliente;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El cliente no existe';
+    END IF;
+    UPDATE personas p SET nit = btrim(pnit) FROM clientes c WHERE c.id = cliente AND p.id = c.idpersona;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Siguiente número sugerido para un tipo de documento (solo cuenta números enteros).
+CREATE OR REPLACE FUNCTION public.siguientenumerodocumento(tipo bigint) RETURNS varchar AS
+$$
+    SELECT (coalesce(max(btrim(nfactura)::bigint), 0) + 1)::varchar
+    FROM ventas
+    WHERE idtipoventa = tipo AND btrim(nfactura) ~ '^[0-9]{1,18}$'
+$$ LANGUAGE sql STABLE;
+
+DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint);
+DROP FUNCTION IF EXISTS public.registrarventa(int, int, numeric, numeric, text, text, json, numeric, numeric, varchar, bigint, int);
+CREATE OR REPLACE FUNCTION public.registrarventa(
+    cliente int, empleado int, tot numeric, camb numeric, comentario text, ltr text, detalles json,
+    subtot numeric, iva numeric, nfact varchar, tipo bigint, caja int DEFAULT NULL)
+  RETURNS bigint AS
+$BODY$
+DECLARE
+    codventa bigint;
+    turno int;
+    codcliente int := nullif(cliente, 0);
+    numero varchar := nullif(btrim(nfact), '');
+    nombretipo varchar;
+BEGIN
+    IF detalles IS NULL OR json_array_length(detalles) = 0 THEN
+        RAISE EXCEPTION 'La venta no tiene productos';
+    END IF;
+    SELECT nombre INTO nombretipo FROM tipoventas WHERE id = tipo;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Tipo de documento no válido';
+    END IF;
+    turno := turnoabierto(caja);
+    IF turno IS NULL THEN
+        RAISE EXCEPTION 'La caja está cerrada: ábrala en Operaciones > Caja antes de vender';
+    END IF;
+    IF tipo = 3 AND NOT EXISTS (
+            SELECT 1 FROM obtenerdatosfiscales(codcliente) d
+            WHERE nullif(btrim(d.nrc), '') IS NOT NULL AND d.nit IS NOT NULL AND nullif(btrim(d.giro), '') IS NOT NULL) THEN
+        RAISE EXCEPTION 'El Crédito Fiscal requiere un cliente con NRC, NIT y giro';
+    END IF;
+    -- Serializa la numeración para que dos cajas no tomen el mismo número.
+    PERFORM pg_advisory_xact_lock(7311, tipo::int);
+    IF numero IS NULL THEN
+        IF tipo <> 1 THEN
+            RAISE EXCEPTION 'Escriba el número de % del talonario', nombretipo;
+        END IF;
+        numero := siguientenumerodocumento(tipo);
+    END IF;
+    IF EXISTS (SELECT 1 FROM ventas v WHERE v.idtipoventa = tipo AND btrim(v.nfactura) = numero) THEN
+        RAISE EXCEPTION 'Ya existe un documento % con el número %', nombretipo, numero;
+    END IF;
+    INSERT INTO ventas (fecha, total, cambio, observacion, letra, idempleado, idcliente, subtotal, iva, nfactura,
+                        idtipoventa, idcorte)
+    VALUES (now(), tot, camb, comentario, ltr, empleado, codcliente, subtot, iva, numero, tipo, turno)
+    RETURNING id INTO codventa;
+
+    INSERT INTO detalleventas (idventa, idinventario, cantidad, idunidad, preciounitario, importe, descporcentaje)
+    SELECT codventa, tbl.idinv, tbl.cant, tbl.unidad, tbl.precio, tbl.imp, tbl.descpor
+    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
+
+    UPDATE inventario i SET stock = i.stock - tbl.cant
+    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric)
+    WHERE i.id = tbl.idinv;
+    RETURN codventa;
+END
+$BODY$
+  LANGUAGE plpgsql;
+
+-- Número de documento asignado a una venta (el ticket se numera en la base).
+CREATE OR REPLACE FUNCTION public.numerodocumento(cod bigint) RETURNS varchar AS
+$$ SELECT nfactura FROM ventas WHERE id = cod $$ LANGUAGE sql STABLE;

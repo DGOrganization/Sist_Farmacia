@@ -10,7 +10,6 @@ import entidades.Usuario;
 import java.awt.Frame;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.print.PrinterJob;
 import java.beans.PropertyVetoException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -611,14 +610,44 @@ public class frmMenu extends javax.swing.JFrame {
     }//GEN-LAST:event_smComprasActionPerformed
 
     private void smCorteCajaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_smCorteCajaActionPerformed
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmIniciarCaja dialog = new frmIniciarCaja(f, true);
-        dialog.setVisible(true);
-        if (dialog.isVisible() == false) {
+        // Sin turno abierto se pide el fondo inicial; con la caja abierta se va al corte.
+        if (new controlador.Caja_controlador(this).TurnoAbierto() == null) {
+            Frame f = JOptionPane.getFrameForComponent(this);
+            frmIniciarCaja dialog = new frmIniciarCaja(f, true);
+            dialog.setVisible(true);
+            boolean abierta = dialog.isAbierta();
             dialog.dispose();
+            if (!abierta) {
+                return;
+            }
         }
+        abrirCorteCaja();
     }//GEN-LAST:event_smCorteCajaActionPerformed
+
+    /** Muestra la pantalla de corte de caja (reutiliza la que ya esté abierta). */
+    void abrirCorteCaja() {
+        for (JInternalFrame abierto : desktop.getAllFrames()) {
+            if (abierto instanceof frmcorteCaja corte && abierto.isVisible()) {
+                corte.actualizar();
+                try {
+                    corte.setSelected(true);
+                } catch (PropertyVetoException ex) {
+                    Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
+                }
+                return;
+            }
+        }
+        frmcorteCaja frmCo = new frmcorteCaja();
+        frmCo.pack();
+        desktop.add(frmCo);
+        frmCo.setVisible(true);
+        try {
+            frmCo.setMaximum(true);
+            frmCo.setSelected(true);
+        } catch (PropertyVetoException ex) {
+            Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
+        }
+    }
 
     private void smConsComprasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_smConsComprasActionPerformed
         // TODO add your handling code here:
@@ -784,25 +813,11 @@ public class frmMenu extends javax.swing.JFrame {
     }//GEN-LAST:event_jMenuCambiarUsuActionPerformed
 
     private void smImpresoraActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_smImpresoraActionPerformed
-        // TODO add your handling code here:
-        PrinterJob.getPrinterJob().printDialog();
+        new frmConfigImpresora(JOptionPane.getFrameForComponent(this)).setVisible(true);
     }//GEN-LAST:event_smImpresoraActionPerformed
 
     private void jMenuConsCajaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuConsCajaActionPerformed
-        // TODO add your handling code here:       
-        frmcorteCaja frmCo = new frmcorteCaja();
-        frmCo.pack();
-        desktop.add(frmCo);
-                if(frmCo.isVisible()){
-            System.out.println("Esta abierto");
-        } else {            
-            frmCo.setVisible(true);
-        }
-        try {
-            frmCo.setMaximum(true);
-        } catch (PropertyVetoException ex) {
-            Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
-        }
+        abrirCorteCaja();
     }//GEN-LAST:event_jMenuConsCajaActionPerformed
 
     private void jMenuMovimientoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuMovimientoActionPerformed

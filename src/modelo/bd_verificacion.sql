@@ -92,6 +92,7 @@ BEGIN
         IF SQLERRM NOT LIKE 'La caja está cerrada%' THEN RAISE; END IF;
     END;
     PERFORM abrircaja(1, 1, 50);
+    PERFORM guardardatosfiscales(1, '123456-7', '0614-010190-101-1', 'Venta al por menor');
     PERFORM registrarventa(1, 1, 3.39, 1.61, NULL, 'TRES 39/100', json_build_array(json_build_object(
         'idinv', inv, 'cant', 2, 'unidad', (SELECT idunidad FROM inventario WHERE id = inv), 'precio', 1.5, 'imp', 3, 'descpor', 0)),
         3.00, 0.39, 'CF-CI', 3);
@@ -150,4 +151,61 @@ BEGIN
     IF (c.calculado, c.diferencia) <> (65.00, -5.00) THEN RAISE EXCEPTION 'Cierre incorrecto: %', c; END IF;
     IF turnoabierto(1) IS NOT NULL THEN RAISE EXCEPTION 'La caja siguió abierta tras el cierre'; END IF;
     RAISE NOTICE 'Caja correcta';
+END $$;
+
+-- Consumidor final, Crédito Fiscal con datos del cliente y numeración de documentos.
+DO $$
+DECLARE
+    inv int; uni int; det json; turno int; v1 bigint; v2 bigint; sincf int; sig int;
+BEGIN
+    SELECT id, idunidad INTO inv, uni FROM inventario WHERE estado ORDER BY id LIMIT 1;
+    det := json_build_array(json_build_object('idinv', inv, 'cant', 1, 'unidad', uni, 'precio', 1, 'imp', 1, 'descpor', 0));
+    turno := abrircaja(1, 1, 10);
+    sig := siguientenumerodocumento(1)::int;
+    -- Ticket a consumidor final (cliente 0) y sin número: la base asigna el siguiente.
+    v1 := registrarventa(0, 1, 1, 0, NULL, 'UNO 00/100', det, 1, 0, '', 1, 1);
+    IF (SELECT idcliente FROM ventas WHERE id = v1) IS NOT NULL THEN RAISE EXCEPTION 'La venta a consumidor final guardó un cliente'; END IF;
+    IF numerodocumento(v1) <> sig::varchar THEN RAISE EXCEPTION 'El ticket no tomó el número %: %', sig, numerodocumento(v1); END IF;
+    v2 := registrarventa(0, 1, 1, 0, NULL, 'UNO 00/100', det, 1, 0, '', 1, 1);
+    IF numerodocumento(v2) <> (sig + 1)::varchar THEN RAISE EXCEPTION 'El segundo ticket no tomó el número siguiente'; END IF;
+    -- Factura: el número del talonario es obligatorio y no se repite.
+    PERFORM registrarventa(0, 1, 1, 0, NULL, 'UNO 00/100', det, 1, 0, '900001', 2, 1);
+    BEGIN
+        PERFORM registrarventa(0, 1, 1, 0, NULL, 'UNO 00/100', det, 1, 0, '900001', 2, 1);
+        RAISE EXCEPTION 'Se repitió el número de factura';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe un documento Factura con el número 900001' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarventa(0, 1, 1, 0, NULL, 'UNO 00/100', det, 1, 0, ' ', 2, 1);
+        RAISE EXCEPTION 'Se registró una factura sin número';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Escriba el número de Factura%' THEN RAISE; END IF;
+    END;
+    IF siguientenumerodocumento(2) <> '900002' THEN RAISE EXCEPTION 'Número sugerido de factura incorrecto'; END IF;
+    -- Crédito Fiscal: no se emite a consumidor final ni a un cliente sin NRC.
+    BEGIN
+        PERFORM registrarventa(0, 1, 1.13, 0, NULL, '', det, 1, 0.13, 'CCF-CF', 3, 1);
+        RAISE EXCEPTION 'Se emitió un crédito fiscal a consumidor final';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El Crédito Fiscal requiere%' THEN RAISE; END IF;
+    END;
+    UPDATE clientes SET nrc = NULL WHERE id = 1;
+    BEGIN
+        PERFORM registrarventa(1, 1, 1.13, 0, NULL, '', det, 1, 0.13, 'CCF-SIN', 3, 1);
+        RAISE EXCEPTION 'Se emitió un crédito fiscal a un cliente sin NRC';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El Crédito Fiscal requiere%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardardatosfiscales(1, ' ', '0614', 'Giro');
+        RAISE EXCEPTION 'Se guardaron datos fiscales sin NRC';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Escriba el NRC del cliente' THEN RAISE; END IF;
+    END;
+    PERFORM guardardatosfiscales(1, '123456-7', '0614-010190-101-1', 'Venta al por menor');
+    IF (SELECT nrc FROM obtenerdatosfiscales(1)) <> '123456-7' THEN RAISE EXCEPTION 'No se guardó el NRC'; END IF;
+    PERFORM registrarventa(1, 1, 1.13, 0, NULL, '', det, 1, 0.13, 'CCF-CON', 3, 1);
+    PERFORM cerrarcaja(turno, 1, 13, NULL);
+    RAISE NOTICE 'Consumidor final, crédito fiscal y numeración correctos';
 END $$;

@@ -78,7 +78,17 @@ public class Venta_modelo {
             try (ResultSet r = cmd.executeQuery()) {
                 if (r.next()) {
                     pVenta.setId(r.getLong(1));
+                    pVenta.setEstado(true);
                     exito = true;
+                }
+            }
+            // El ticket sin número lo numera la base: se lee para imprimirlo.
+            try (java.sql.PreparedStatement ps = conn.prepareStatement("SELECT numerodocumento(?)")) {
+                ps.setLong(1, pVenta.getId());
+                try (ResultSet r = ps.executeQuery()) {
+                    if (r.next()) {
+                        pVenta.setNFactura(r.getString(1));
+                    }
                 }
             }
         } catch (SQLException ex) {
@@ -97,7 +107,13 @@ public class Venta_modelo {
                 while (resultado.next()) {
                     Venta venta = new Venta();
                     venta.setId(resultado.getLong("cod"));
-                    venta.setCliente(new Cliente_controlador().Obtener(new Cliente(resultado.getInt("cliente"))));
+                    // Sin cliente = venta a consumidor final.
+                    Cliente cliente = resultado.getObject("cliente") == null ? new Cliente()
+                            : new Cliente_controlador().Obtener(new Cliente(resultado.getInt("cliente")));
+                    if (resultado.getInt("tipo") == 3) {
+                        new Cliente_modelo().CargarDatosFiscales(cliente);
+                    }
+                    venta.setCliente(cliente);
                     venta.setEmpleado(new Empleado_modelo().ListarEmpleado(new Empleado(resultado.getInt("empleado"))));
                     venta.setTotal(resultado.getBigDecimal("tot"));
                     venta.setCambio(resultado.getBigDecimal("camb"));
@@ -140,4 +156,18 @@ public class Venta_modelo {
         return exito;
     }
     
+
+    /** Número sugerido para el siguiente documento de ese tipo (último + 1). */
+    public String SiguienteNumero(int tipo) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement("SELECT siguientenumerodocumento(?)")) {
+            ps.setLong(1, tipo);
+            try (ResultSet r = ps.executeQuery()) {
+                return r.next() ? r.getString(1) : "";
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+            return "";
+        }
+    }
 }

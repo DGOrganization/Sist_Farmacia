@@ -31,4 +31,8 @@ public class Venta_controlador {
     public boolean Anular(Venta pVenta){
         return new Venta_modelo().Anular(pVenta);
     }
+
+    public String SiguienteNumero(int tipo) {
+        return new Venta_modelo().SiguienteNumero(tipo);
+    }
 }

@@ -24,7 +24,7 @@ Ejecutar, en este orden, sobre una base vacía (`db_farmacia`) con un usuario ad
 |---|---|
 | `src/modelo/bd_SistFarmaciaRespaldo.sql` | Esquema y datos (respaldo de abril de 2017). |
 | `src/modelo/bd_SistFarmaciaFunciones.sql` | Funciones actualizadas después del respaldo. |
-| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias. Idempotente. |
+| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final y numeración de documentos. Idempotente. |
 | `src/modelo/bd_SistFarmaciaDistritos.sql` | División territorial vigente (14 departamentos, 44 municipios, 262 distritos) y migración de las direcciones. Idempotente. |
 
 ```bash
@@ -36,7 +36,7 @@ psql -d db_farmacia -f src/modelo/bd_SistFarmaciaDistritos.sql
 ```
 
 **Actualizar una base ya instalada** (por ejemplo, la creada con una versión anterior de esta rama): basta con volver a
-ejecutar los dos últimos scripts. Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
+ejecutar los dos últimos scripts (las funciones de caja, consumidor final y numeración están en el de Mejoras). Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
 empleado del municipio antiguo al distrito del mismo nombre y se detiene sin cambiar nada si alguno no tiene equivalente.
 ```bash
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
@@ -62,6 +62,38 @@ Para asignar una clave nueva a un usuario del sistema: `SELECT establecerclave('
 `-Dfarmacia.config=ruta`, la carpeta de ejecución y `~/.sist-farmacia/`. Las variables de entorno
 `FARMACIA_DB_URL`, `FARMACIA_DB_USER`, `FARMACIA_DB_PASSWORD` y `FARMACIA_TEMA` (`claro`/`oscuro`) tienen prioridad.
 El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
+
+`Terminal.properties` (carpeta de ejecución) guarda lo propio de cada equipo y se crea solo desde
+*Configuración > Configurar Impresora*: la caja en la que vende (`caja`, 1 por defecto), la impresora de tickets
+(`impresora.tickets`), la de facturas y crédito fiscal (`impresora.documentos`; vacío = predeterminada de Windows), el
+ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al vender (`imprimir.automatico`).
+
+## Caja
+- **Operaciones > Caja** abre el turno con el efectivo inicial; si la caja ya está abierta, va directo al corte.
+- Cada venta queda en el turno abierto. Con la caja cerrada no se puede vender: *Ventas* avisa al entrar y ofrece abrirla.
+- **Corte de Caja** muestra el turno actual (fondo, ventas, devoluciones, entradas, salidas, efectivo esperado y ganancia
+  estimada) o, con *Corte del Día*, todos los turnos de la fecha elegida. Desde ahí se registran **entradas y salidas de
+  efectivo** (no se permite sacar más de lo que hay) y se imprime el corte.
+- **Cerrar Turno** pide el efectivo contado, muestra en vivo si sobra o falta, pide una observación si hay diferencia y
+  guarda el cierre; después ofrece imprimir el corte con espacio para las firmas.
+- **Anular una venta** devuelve los productos al inventario y registra la devolución del efectivo en el turno abierto.
+
+## Ventas y documentos
+- **Consumidor final**: la venta empieza sin cliente; el Ticket y la Factura se emiten así. Para elegir un cliente se
+  hace clic en el campo; con clic derecho o la tecla Supr se vuelve a *Consumidor final*.
+- **Crédito Fiscal** exige un cliente con NRC, NIT y giro. Si le faltan, la venta los pide una sola vez y los guarda en
+  el cliente.
+- **Numeración**: el ticket se numera solo. Para Factura y Crédito Fiscal se sugiere el número siguiente del
+  talonario, que puede corregirse; la base no acepta dos documentos del mismo tipo con el mismo número.
+- **Impresión**: al registrar la venta se ofrece *Imprimir*, *Vista previa* o *No imprimir* (o se imprime directamente si
+  así se configuró). El ticket se adapta a papel de 58 u 80 mm. La Factura y el Crédito Fiscal salen en hoja carta con
+  los datos de la empresa (*Configuración > Datos de Empresa*), del cliente, el detalle, el IVA desglosado en el crédito
+  fiscal, el total en letras y, si el detalle es largo, varias hojas. *Consultas > Ventas* permite **reimprimir**.
+- **Configurar Impresora** elige las dos impresoras entre las instaladas en Windows, el ancho del ticket y si se imprime
+  automáticamente, con un botón de página de prueba para cada una.
+- Validez fiscal: la factura y el crédito fiscal impresos en hoja blanca sirven como comprobante interno. Para efectos
+  tributarios deben imprimirse en los formularios autorizados por el Ministerio de Hacienda o emitirse como documento
+  tributario electrónico (DTE); el formato puede ajustarse al talonario de la farmacia.
 
 ## Qué cambió respecto de `master` (2017)
 
@@ -114,6 +146,10 @@ El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
   deshabilitadas. Ahora se comparan por módulo y opción, sin distinguir tildes ni mayúsculas, y la tabla de menús
   coincide con el menú real de la aplicación.
 - **Datos de Empresa** abría el formulario de nuevo cliente; ahora abre y guarda los datos de la empresa.
+- **Cobro**: cerrar la ventana de pago con la X registraba la venta igual; ahora solo se registra con *Aceptar*.
+- **Caja**: las pantallas de apertura, corte y cierre existían pero sus botones no hacían nada, y anular una venta no
+  devolvía los productos al inventario.
+- **Impresión**: la aplicación no imprimía ningún comprobante y *Configurar Impresora* solo abría el diálogo del sistema.
 - **Categorías y empleados nuevos** fallaban con *duplicate key*: las secuencias del respaldo de 2017 estaban atrasadas
   y algunas tablas no tenían valor por defecto en `estado`.
 - **Opciones sin implementar ocultas**: Reportes, Actualización de precios, Exportar e Importar desde Excel no tenían
@@ -131,5 +167,8 @@ El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
 (aplicándolos dos veces para comprobar que son idempotentes y que no se revierten entre sí). Después,
 `src/modelo/bd_verificacion.sql` comprueba el login y la migración MD5 → bcrypt, los 14/44/262 de la división
 territorial, el alta y la edición de clientes con distrito y teléfonos, una venta con tipo de documento y descuento de
-inventario, el rechazo de una venta vacía, el alta de categorías y que todos los menús tengan permiso por rol.
+inventario, el rechazo de una venta vacía, el alta de categorías, que todos los menús tengan permiso por rol, el
+ciclo de caja (apertura, venta en el turno, entradas y salidas, anulación con devolución, resumen y cierre con
+diferencia), la venta a consumidor final, la numeración automática del ticket, el rechazo de números repetidos y el
+crédito fiscal solo para clientes con NRC, NIT y giro.
 El JAR queda como artefacto descargable de cada ejecución.

@@ -293,9 +293,16 @@ public class frmPagoVenta extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnAceptarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAceptarActionPerformed
-        // TODO add your handling code here:
+        aceptado = true;
         this.setVisible(false);
     }//GEN-LAST:event_btnAceptarActionPerformed
+
+    private boolean aceptado;
+
+    /** Verdadero solo si se pulsó Aceptar (cerrar la ventana o Salir cancela el cobro). */
+    public boolean isAceptado() {
+        return aceptado;
+    }
 
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
         // TODO add your handling code here:        

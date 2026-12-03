@@ -17,6 +17,115 @@ public class frmCerrarCaja extends javax.swing.JDialog {
     public frmCerrarCaja(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        setTitle("Cierre de Caja");
+        jTextField1.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarDiferencia();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarDiferencia();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                mostrarDiferencia();
+            }
+        });
+        jTextField1.addActionListener(e -> cerrar());
+        jButton1.addActionListener(e -> cerrar());
+        jButton2.addActionListener(e -> setVisible(false));
+        getRootPane().setDefaultButton(jButton1);
+        setLocationRelativeTo(null);
+    }
+
+    private entidades.TurnoCaja turno;
+    private java.math.BigDecimal esperado = java.math.BigDecimal.ZERO;
+    private java.math.BigDecimal contado;
+    private java.math.BigDecimal diferencia;
+    private boolean cerrado;
+
+    /** Turno a cerrar y su resumen (el efectivo esperado sale del resumen). */
+    public void cargar(entidades.TurnoCaja turno, entidades.ResumenCaja resumen) {
+        this.turno = turno;
+        this.esperado = resumen.getEsperado();
+        jLabel3.setText(Montos.formato(esperado));
+        jLabel1.setText("Cierre de Caja - turno N° " + turno.getId());
+        mostrarDiferencia();
+        pack();
+        setLocationRelativeTo(null);
+    }
+
+    public boolean isCerrado() {
+        return cerrado;
+    }
+
+    /** Efectivo contado (después de cerrar). */
+    public java.math.BigDecimal getContado() {
+        return contado;
+    }
+
+    /** Contado menos esperado según la base (después de cerrar). */
+    public java.math.BigDecimal getDiferencia() {
+        return diferencia;
+    }
+
+    private void mostrarDiferencia() {
+        java.math.BigDecimal monto = Montos.leer(jTextField1.getText());
+        if (jTextField1.getText().isBlank() || monto == null || monto.signum() < 0) {
+            jLabel6.setText("$0.00");
+            jLabel6.setForeground(java.awt.Color.BLACK);
+            jLabel7.setText(jTextField1.getText().isBlank() ? "Escriba el efectivo contado" : "Monto inválido");
+            return;
+        }
+        java.math.BigDecimal dif = monto.subtract(esperado);
+        jLabel6.setText(Montos.formato(dif.abs()));
+        if (dif.signum() == 0) {
+            jLabel6.setForeground(new java.awt.Color(0, 120, 0));
+            jLabel7.setText("La caja cuadra");
+        } else if (dif.signum() > 0) {
+            jLabel6.setForeground(new java.awt.Color(0, 90, 160));
+            jLabel7.setText("Sobran " + Montos.formato(dif));
+        } else {
+            jLabel6.setForeground(new java.awt.Color(180, 0, 0));
+            jLabel7.setText("Faltan " + Montos.formato(dif.abs()));
+        }
+    }
+
+    private void cerrar() {
+        java.math.BigDecimal monto = Montos.leer(jTextField1.getText());
+        if (jTextField1.getText().isBlank() || monto == null || monto.signum() < 0) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Cuente el efectivo de la caja y escriba el total, por ejemplo 125.50",
+                    getTitle(), javax.swing.JOptionPane.WARNING_MESSAGE);
+            jTextField1.requestFocus();
+            return;
+        }
+        java.math.BigDecimal dif = monto.subtract(esperado);
+        String observacion = null;
+        if (dif.signum() != 0) {
+            observacion = javax.swing.JOptionPane.showInputDialog(this,
+                    (dif.signum() > 0 ? "Sobran " : "Faltan ") + Montos.formato(dif.abs())
+                    + ".\nEscriba una observación para el cierre (opcional):", getTitle(), javax.swing.JOptionPane.QUESTION_MESSAGE);
+            if (observacion == null) {
+                return;
+            }
+        }
+        int ok = javax.swing.JOptionPane.showConfirmDialog(this,
+                "¿Cerrar el turno N° " + turno.getId() + " con " + Montos.formato(monto) + " en caja?\nDespués del cierre no se puede vender hasta abrir otro turno.",
+                getTitle(), javax.swing.JOptionPane.YES_NO_OPTION);
+        if (ok != javax.swing.JOptionPane.YES_OPTION) {
+            return;
+        }
+        java.math.BigDecimal[] res = new controlador.Caja_controlador(this).Cerrar(turno,
+                frmMenu.usuarioActual.getEmpleado().getId(), monto, observacion == null || observacion.isBlank() ? null : observacion.trim());
+        if (res != null) {
+            cerrado = true;
+            contado = monto;
+            diferencia = res[1];
+            setVisible(false);
+        }
     }
 
     /**
