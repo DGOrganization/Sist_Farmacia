@@ -1,0 +1,72 @@
+# Verificaciones de la aplicación de escritorio (Java Swing): compilación con JDK 21
+# y armado de la base de datos con los scripts SQL en PostgreSQL 16.
+name: Escritorio
+
+on:
+  push:
+    branches: [master, 'mejoras-app-escritorio']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: escritorio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar (Maven, JDK 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compilar y empaquetar
+        run: mvn -B -ntp clean package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sist-farmacia-escritorio
+          path: target/sist-farmacia-escritorio-*.jar
+          retention-days: 14
+
+  base-de-datos:
+    name: Base de datos (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: db_farmacia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: db_farmacia
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargar esquema y datos (respaldo 2017)
+        run: psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaRespaldo.sql
+      - name: Cargar funciones
+        run: psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaFunciones.sql
+      - name: Aplicar mejoras (dos veces, debe ser idempotente)
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaMejoras.sql
+          psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaMejoras.sql
+      - name: Verificar login, migración de claves y funciones
+        run: psql -v ON_ERROR_STOP=1 -f src/modelo/bd_verificacion.sql

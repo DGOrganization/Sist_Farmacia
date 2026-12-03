@@ -11,7 +11,8 @@ $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenertelefonos(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenertelefonos(1);
 
 CREATE OR REPLACE FUNCTION obtenermunicipiopersona(cod int) RETURNS TABLE (codigo int, nom varchar, est boolean) AS
 $BODY$
@@ -26,7 +27,8 @@ $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenermunicipiopersona(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenermunicipiopersona(1);
 
 CREATE OR REPLACE FUNCTION obtenermunicipiodepto(cod int) RETURNS TABLE (codigo int, nom varchar, est boolean) AS
 $BODY$
@@ -41,7 +43,8 @@ $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenermunicipiodepto(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenermunicipiodepto(1);
 
 CREATE OR REPLACE FUNCTION obtenerdepartamentos() RETURNS TABLE (codigo int, nom varchar, est boolean) AS
 $BODY$
@@ -54,7 +57,8 @@ $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenerdepartamentos();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenerdepartamentos();
 
 CREATE OR REPLACE FUNCTION obtenerclientes() 
 RETURNS TABLE (
@@ -84,7 +88,8 @@ AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenerclientes();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenerclientes();
 
 CREATE OR REPLACE FUNCTION obtenercliente(cod int) 
 RETURNS TABLE (
@@ -116,9 +121,10 @@ AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenercliente(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenercliente(1);
 
-DROP FUNCTION public.registrarcliente(character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
+DROP FUNCTION IF EXISTS public.registrarcliente(character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
 CREATE OR REPLACE FUNCTION registrarcliente(
 	nombre varchar, 
 	apellido1 varchar, 
@@ -157,19 +163,20 @@ AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT registrarcliente(
-	'Geovany', 
-	'Lopez', 'Cartagena', 
-	'12345678-9', 
-	'1234-123456-123-1', 
-	'M', 
-	'1996-04-10', 
-	'Caserio Plan de las Mesas',
-	'geovany@gmail.com',
-	1,
-	'[{"num":"1234-5679", "tip":"Casa"}, {"num":"7852-9635", "tip":"Celular"}]');
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT registrarcliente(
+-- 	'Geovany', 
+-- 	'Lopez', 'Cartagena', 
+-- 	'12345678-9', 
+-- 	'1234-123456-123-1', 
+-- 	'M', 
+-- 	'1996-04-10', 
+-- 	'Caserio Plan de las Mesas',
+-- 	'geovany@gmail.com',
+-- 	1,
+-- 	'[{"num":"1234-5679", "tip":"Casa"}, {"num":"7852-9635", "tip":"Celular"}]');
 
-DROP FUNCTION public.editarcliente(integer, character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
+DROP FUNCTION IF EXISTS public.editarcliente(integer, character varying, character varying, character varying, character, character, character, date, text, character varying, boolean, integer, json);
 CREATE OR REPLACE FUNCTION editarcliente(
 	codigo int,
 	nombre varchar, 
@@ -208,18 +215,19 @@ AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT editarcliente(
-	2,
-	'Geovany David', 
-	'Lopez', 'Cartagena', 
-	'12345678-1', 
-	'1234-123456-123-2', 
-	'M', 
-	'1980-04-10', 
-	'Caserio Plan de las Mesas, Canton Upatoro',
-	'geovany_david012@gmail.com',
-	1,
-	'[{"cod":"3", "num":"1234-5645", "tip":"Casa"}, {"cod":"4", "num":"7852-9645", "tip":"Celular"}]');
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT editarcliente(
+-- 	2,
+-- 	'Geovany David', 
+-- 	'Lopez', 'Cartagena', 
+-- 	'12345678-1', 
+-- 	'1234-123456-123-2', 
+-- 	'M', 
+-- 	'1980-04-10', 
+-- 	'Caserio Plan de las Mesas, Canton Upatoro',
+-- 	'geovany_david012@gmail.com',
+-- 	1,
+-- 	'[{"cod":"3", "num":"1234-5645", "tip":"Casa"}, {"cod":"4", "num":"7852-9645", "tip":"Celular"}]');
 	
 CREATE OR REPLACE FUNCTION eliminarcliente(codigo int) RETURNS void AS $BODY$
 	DECLARE
@@ -242,32 +250,9 @@ CREATE OR REPLACE FUNCTION eliminarcliente(codigo int) RETURNS void AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION public.login(
-    usuario character varying,
-    pass character varying)
-  RETURNS boolean AS
-$BODY$
-	DECLARE 
-		retorno boolean default false;
-		contar int default 0;
-	BEGIN
-		SELECT 
-			count(*) INTO contar 
-		FROM
-			admin_usuarios 
-		WHERE 
-			nickname = $1 AND clave = md5($2 || $1 || 'ok') AND estado = TRUE;
-		IF contar > 0 THEN
-			retorno = TRUE;
-		ELSE
-			retorno = FALSE;
-		END IF;
-		RETURN retorno;
-	END
-$BODY$
-  LANGUAGE plpgsql;
+-- login(): reemplazada por la versión con bcrypt en bd_SistFarmaciaMejoras.sql (2026).
 
-DROP FUNCTION public.obtenerusuario(character varying);
+DROP FUNCTION IF EXISTS public.obtenerusuario(character varying);
 CREATE OR REPLACE FUNCTION public.obtenerusuario(IN usuario character varying)
   RETURNS TABLE(nickname character varying, estado boolean, idempleado int, idnivel int) AS
 $BODY$
@@ -283,7 +268,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
-select * from obtenerusuario('darkps');
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerusuario('darkps');
 
 CREATE OR REPLACE FUNCTION obtenerempleado(cod int) 
 RETURNS TABLE (
@@ -315,7 +301,8 @@ AS $BODY$
 	END
 $BODY$ LANGUAGE plpgsql;
 
-SELECT * FROM obtenerempleado(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- SELECT * FROM obtenerempleado(1);
 
 CREATE OR REPLACE FUNCTION public.obtenerusuarios()
   RETURNS TABLE(nickname character varying, estado boolean, idempleado integer, idnivel integer) AS
@@ -330,9 +317,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerusuarios();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerusuarios();
 
-DROP FUNCTION obtenerarticulo(integer);
+DROP FUNCTION IF EXISTS obtenerarticulo(integer);
 CREATE OR REPLACE FUNCTION public.obtenerarticulo(IN id int)
   RETURNS TABLE(cod int, prod character varying, descrip text, estado boolean) AS
 $BODY$
@@ -348,9 +336,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerarticulo(3);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerarticulo(3);
 
-DROP FUNCTION public.obtenercategoria(int);
+DROP FUNCTION IF EXISTS public.obtenercategoria(int);
 
 CREATE OR REPLACE FUNCTION public.obtenercategoria(IN cod int)
   RETURNS TABLE(codigo int, categoria character varying, estado boolean) AS
@@ -367,7 +356,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenercategoria(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenercategoria(1);
 
 CREATE OR REPLACE FUNCTION public.obtenerunidad(IN cod int)
   RETURNS TABLE(codigo int, unidad character varying, abrev character varying) AS
@@ -384,9 +374,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerunidad(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerunidad(1);
 
-DROP FUNCTION obtenerbodega(integer);
+DROP FUNCTION IF EXISTS obtenerbodega(integer);
 CREATE OR REPLACE FUNCTION public.obtenerbodega(IN cod int)
   RETURNS TABLE(codigo int, bodega character varying, dir text, est boolean) AS
 $BODY$
@@ -402,9 +393,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerbodega(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerbodega(1);
 
-DROP FUNCTION obtenerpreciosinv(integer);
+DROP FUNCTION IF EXISTS obtenerpreciosinv(integer);
 CREATE OR REPLACE FUNCTION public.obtenerpreciosinv(inv int)
   RETURNS TABLE(codigo int, precio numeric, tipo varchar, est boolean) AS
 $BODY$
@@ -420,9 +412,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerpreciosinv(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerpreciosinv(1);
 
-DROP FUNCTION obtenerinventarios();
+DROP FUNCTION IF EXISTS obtenerinventarios();
 CREATE OR REPLACE FUNCTION public.obtenerinventarios()
   RETURNS TABLE(
 	codigo int, 
@@ -448,9 +441,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerinventarios();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerinventarios();
 
-DROP FUNCTION public.obtenerinventario(int);
+DROP FUNCTION IF EXISTS public.obtenerinventario(int);
 CREATE OR REPLACE FUNCTION public.obtenerinventario(cod int)
   RETURNS TABLE(
 	codigo int, 
@@ -478,7 +472,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerinventario(2);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerinventario(2);
 
 CREATE OR REPLACE FUNCTION public.obtenercompatibles(cod int)
   RETURNS TABLE(
@@ -506,10 +501,11 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenercompatibles(7);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenercompatibles(7);
 
 
-DROP FUNCTION public.obtenernivel(integer);
+DROP FUNCTION IF EXISTS public.obtenernivel(integer);
 CREATE OR REPLACE FUNCTION public.obtenernivel(IN id int)
   RETURNS TABLE(codigo int, nivel character varying, est boolean) AS
 $BODY$
@@ -525,7 +521,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenernivel(1)
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenernivel(1)
 
 CREATE OR REPLACE FUNCTION public.cargarpermisos(IN nivel int)
   RETURNS TABLE(codigo int, menu character varying, permiso boolean) AS
@@ -543,7 +540,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-DROP FUNCTION obtenerprecioinv(integer);
+DROP FUNCTION IF EXISTS obtenerprecioinv(integer);
 CREATE OR REPLACE FUNCTION public.obtenerprecioinv(inventario int)
   RETURNS TABLE(codigo int, cant numeric, tipo varchar, est boolean) AS
 $BODY$
@@ -559,7 +556,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerprecioinv(4);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerprecioinv(4);
 
 CREATE OR REPLACE FUNCTION public.obtenerimagen(inventario int)
   RETURNS TABLE(codigo int, url text) AS
@@ -576,7 +574,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerimagen(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerimagen(1);
 
 
 CREATE OR REPLACE FUNCTION public.registrarinventario( 
@@ -701,9 +700,10 @@ end
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerunidades();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerunidades();
 
-DROP FUNCTION editarinventario(varchar,text,int,int,int,int,int,date,json,text,int);
+DROP FUNCTION IF EXISTS editarinventario(varchar,text,int,int,int,int,int,date,json,text,int);
 
 CREATE OR REPLACE FUNCTION public.editarinventario( 
 	articulo varchar,
@@ -894,7 +894,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-DROP FUNCTION public.obtenerproveedores();
+DROP FUNCTION IF EXISTS public.obtenerproveedores();
 CREATE OR REPLACE FUNCTION public.obtenerproveedores()
   RETURNS TABLE(cod int, nombre character varying, represent varchar, nrc varchar, direccion text, nit varchar, telefono varchar, celular varchar, email character varying, website character varying, est boolean) AS
 $BODY$
@@ -924,9 +924,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerdepartamento(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerdepartamento(1);
 
-DROP FUNCTION public.obtenerproveedor(int);
+DROP FUNCTION IF EXISTS public.obtenerproveedor(int);
 CREATE OR REPLACE FUNCTION public.obtenerproveedor(codigo int)
   RETURNS TABLE(cod int, nombre character varying, represent varchar, nrc varchar, direccion text, nit varchar, telefono varchar, celular varchar, email character varying, website character varying, est boolean) AS
 $BODY$
@@ -943,7 +944,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerproveedor(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerproveedor(1);
 
 CREATE OR REPLACE FUNCTION public.registrarproveedor(
 	nombre character varying, 
@@ -966,17 +968,18 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select registrarproveedor(
-	'Bayer 2',
-	'Juan Perez ',
-	'11',
-	'Por ahi',
-	'1234-567891-234-5',
-	'1234-6789',
-	'7235-7896',
-	null,
-	null
-);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select registrarproveedor(
+-- 	'Bayer 2',
+-- 	'Juan Perez ',
+-- 	'11',
+-- 	'Por ahi',
+-- 	'1234-567891-234-5',
+-- 	'1234-6789',
+-- 	'7235-7896',
+-- 	null,
+-- 	null
+-- );
 
 CREATE OR REPLACE FUNCTION public.editarproveedor(
 	nombre character varying, 
@@ -1003,18 +1006,19 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select editarproveedor(
-	'Bayer',
-	'Juan Perez',
-	'11',
-	'Por ahi',
-	'1234-567891-234-6',
-	'1234-6789',
-	'7235-7896',
-	'bayer@organizacion.com',
-	'www.bayer.com',
-	2
-);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select editarproveedor(
+-- 	'Bayer',
+-- 	'Juan Perez',
+-- 	'11',
+-- 	'Por ahi',
+-- 	'1234-567891-234-6',
+-- 	'1234-6789',
+-- 	'7235-7896',
+-- 	'bayer@organizacion.com',
+-- 	'www.bayer.com',
+-- 	2
+-- );
 
 CREATE OR REPLACE FUNCTION public.eliminarproveedor(cod int)
   RETURNS void AS 
@@ -1030,9 +1034,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select eliminarproveedor(1);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select eliminarproveedor(1);
 
-DROP FUNCTION obtenerdetallesventa(bigint);
+DROP FUNCTION IF EXISTS obtenerdetallesventa(bigint);
 CREATE OR REPLACE FUNCTION public.obtenerdetallesventa(IN cod bigint)
   RETURNS TABLE(codinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric) AS
 $BODY$
@@ -1050,7 +1055,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerdetallesventa(3);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerdetallesventa(3);
 
 CREATE OR REPLACE FUNCTION public.registrarcompra(
 	numfact varchar,
@@ -1120,9 +1126,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerdetallescompra(2);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerdetallescompra(2);
 
-DROP FUNCTION public.editarstockinventario(int,numeric);
+DROP FUNCTION IF EXISTS public.editarstockinventario(int,numeric);
 CREATE OR REPLACE FUNCTION public.editarstockinventario(cod int, stck numeric, comentar varchar)
   RETURNS void AS 
 $BODY$
@@ -1144,9 +1151,10 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select editarstockinventario(7, 10.00, 'Se quito');
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select editarstockinventario(7, 10.00, 'Se quito');
 
-DROP FUNCTION obtenerventas();
+DROP FUNCTION IF EXISTS obtenerventas();
 CREATE OR REPLACE FUNCTION public.obtenerventas() RETURNS TABLE(
 	cod bigint,
 	cliente int,
@@ -1176,9 +1184,11 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select * from obtenerventas();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenerventas();
 
-select * from obtenercompatibles(7);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenercompatibles(7);
 
 CREATE OR REPLACE FUNCTION public.anularventas(cod bigint) RETURNS void AS
 $BODY$	
@@ -1194,7 +1204,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-select anularventas(3);
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select anularventas(3);
 
 CREATE OR REPLACE FUNCTION public.registrarcategoria(nom varchar) RETURNS void AS
 $BODY$
@@ -1259,7 +1270,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
-DROP FUNCTION obtenermodulos();
+DROP FUNCTION IF EXISTS obtenermodulos();
 CREATE OR REPLACE FUNCTION public.obtenermodulos()
   RETURNS TABLE(codigo int, modulo character varying) AS
 $BODY$
@@ -1273,7 +1284,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
-DROP FUNCTION obtenermodulo(int);
+DROP FUNCTION IF EXISTS obtenermodulo(int);
 CREATE OR REPLACE FUNCTION public.obtenermodulo(cod int)
   RETURNS TABLE(codigo int, modulo character varying) AS
 $BODY$
@@ -1289,7 +1300,7 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
 
-DROP FUNCTION insertarpermisos(int, int, boolean);
+DROP FUNCTION IF EXISTS insertarpermisos(int, int, boolean);
  CREATE OR REPLACE FUNCTION public.insertarpermisos(codlvl int, men json) RETURNS void AS
  $BODY$
 	BEGIN
@@ -1312,7 +1323,8 @@ DROP FUNCTION insertarpermisos(int, int, boolean);
 	END
  $BODY$ LANGUAGE plpgsql;
 
-select count(*) from admin_permisos where permiso = true and idnivel = 2;
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select count(*) from admin_permisos where permiso = true and idnivel = 2;
 
 CREATE OR REPLACE FUNCTION public.registrarnivel(nom varchar) RETURNS void AS
 $BODY$
@@ -1351,17 +1363,8 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
-DROP FUNCTION public.obtenermovimientos();
-CREATE OR REPLACE FUNCTION public.obtenermovimientos() 
-RETURNS TABLE(codigo bigint, cantidad numeric(20,2), comenta varchar, fech timestamp, codinv int, est boolean)  AS
-$BODY$
-	BEGIN
-		RETURN QUERY
-			SELECT
-				m.id, m.cantidad, m.comentario, m.fecha, m.idinventario, m.estado
-			FROM
-				movimientos as m;
-	END
-$BODY$ LANGUAGE plpgsql;
+DROP FUNCTION IF EXISTS public.obtenermovimientos();
+-- obtenermovimientos(): corregida en bd_SistFarmaciaMejoras.sql (2026).
 
-select * from obtenermovimientos();
+-- [prueba deshabilitada en 2026: no ejecutar en producción]
+-- select * from obtenermovimientos();
