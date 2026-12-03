@@ -32,6 +32,12 @@ npm start                            # http://localhost:4200 (proxy /api -> :808
 Usuarios demo (contraseña `Farmacia123!`): `admin`, `encargado.centro`, `encargado.escalon`,
 `cajero.centro`, `cajero.escalon`, `cajero.santaana`, `cajero.volante` (CEN y ESC).
 
+## Verificaciones automáticas (GitHub Actions)
+`.github/workflows/ci.yml` corre en cada push (`main`, `master`, `fase-*`, `claude/**`) y en cada pull request
+hacia `master`/`main`:
+- **Backend**: `mvn clean verify` con un servicio PostgreSQL 16 (35 pruebas de integración).
+- **Frontend**: `npm ci` + `npm run build` (compilación de producción con presupuestos de tamaño).
+
 Variables de producción: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (≥ 32 bytes aleatorios),
 `CORS_ORIGINS`, `SPRING_PROFILES_ACTIVE=prod` (sin datos demo).
 
