@@ -490,9 +490,30 @@ DECLARE
     codcliente int := nullif(cliente, 0);
     numero varchar := nullif(btrim(nfact), '');
     nombretipo varchar;
+    falta record;
 BEGIN
     IF detalles IS NULL OR json_array_length(detalles) = 0 THEN
         RAISE EXCEPTION 'La venta no tiene productos';
+    END IF;
+    IF EXISTS (SELECT 1 FROM json_to_recordset(detalles) AS t(cant numeric) WHERE t.cant IS NULL OR t.cant <= 0) THEN
+        RAISE EXCEPTION 'Las cantidades a vender deben ser mayores que cero';
+    END IF;
+    -- Existencias: se bloquean las filas del inventario (dos cajas no venden la misma última unidad)
+    -- y se compara lo pedido, sumado por producto, con lo que hay.
+    PERFORM 1 FROM inventario i
+    WHERE i.id IN (SELECT t.idinv FROM json_to_recordset(detalles) AS t(idinv int))
+    ORDER BY i.id FOR UPDATE;
+    SELECT a.nombre, i.stock, p.cant INTO falta
+    FROM (SELECT t.idinv, sum(t.cant) AS cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric)
+          GROUP BY t.idinv) p
+    JOIN inventario i ON i.id = p.idinv
+    JOIN articulos a ON a.id = i.idarticulo
+    WHERE p.cant > i.stock
+    ORDER BY a.nombre
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'No hay suficiente existencia de %: hay %, se quieren vender %',
+            falta.nombre, greatest(falta.stock, 0), falta.cant;
     END IF;
     SELECT nombre INTO nombretipo FROM tipoventas WHERE id = tipo;
     IF NOT FOUND THEN

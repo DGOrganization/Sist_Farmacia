@@ -260,23 +260,60 @@ public class frmVentas extends javax.swing.JInternalFrame {
         }
     }
     
+    /**
+     * Pide un número; vuelve a preguntar si no es válido. Devuelve null si se cancela.
+     */
+    private BigDecimal pedirNumero(String mensaje, Object actual) {
+        Object inicial = actual;
+        while (true) {
+            Object r = JOptionPane.showInputDialog(this, mensaje, getTitle(), JOptionPane.QUESTION_MESSAGE, null, null, inicial);
+            if (r == null) {
+                return null;
+            }
+            try {
+                return new BigDecimal(r.toString().trim().replace(',', '.'));
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(this, "Escriba un número válido", getTitle(), JOptionPane.WARNING_MESSAGE);
+                inicial = r;
+            }
+        }
+    }
+
+    /** Recalcula el importe de una fila: cantidad x precio menos el descuento (%). */
+    private void recalcularFila(DefaultTableModel modelo, int fila) {
+        BigDecimal cantidad = new BigDecimal(modelo.getValueAt(fila, 1).toString());
+        BigDecimal descuento = new BigDecimal(modelo.getValueAt(fila, 2).toString());
+        BigDecimal precio = new BigDecimal(modelo.getValueAt(fila, 3).toString());
+        BigDecimal importe = precio.multiply(cantidad);
+        importe = importe.subtract(importe.multiply(descuento).divide(new BigDecimal(100)))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        modelo.setValueAt(importe, fila, 4);
+        calcularTotal();
+    }
+
     private void cambiarCantidad(){
         int fila = jTableDetalleVenta.getSelectedRow();
         if (fila > -1) {
             DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
-            BigDecimal cantidad = new BigDecimal(JOptionPane.showInputDialog(this, "Digita la nueva cantidad a vender"));
-            modelo.setValueAt(cantidad, fila, 1);
-            BigDecimal importe = new BigDecimal(0);
-            BigDecimal descuento = new BigDecimal(modelo.getValueAt(fila, 2).toString());
-            BigDecimal precio = new BigDecimal(modelo.getValueAt(fila, 3).toString());
-            BigDecimal subtotal = precio.multiply(cantidad);
-            descuento = descuento.divide(new BigDecimal(100));
-            importe = importe.add(subtotal);
-            descuento = descuento.multiply(importe);
-            importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
-            modelo.setValueAt(importe, fila, 4);
-            jTableDetalleVenta.setModel(modelo);
-            calcularTotal();
+            Inventario inv = (Inventario) modelo.getValueAt(fila, 0);
+            BigDecimal existencia = inv.getStock() == null ? BigDecimal.ZERO : inv.getStock();
+            while (true) {
+                BigDecimal cantidad = pedirNumero("Cantidad a vender de " + inv + "\n(existencia: "
+                        + existencia.stripTrailingZeros().toPlainString() + ")", modelo.getValueAt(fila, 1));
+                if (cantidad == null) {
+                    return;
+                }
+                if (cantidad.signum() <= 0) {
+                    JOptionPane.showMessageDialog(this, "La cantidad debe ser mayor que cero", getTitle(), JOptionPane.WARNING_MESSAGE);
+                } else if (cantidad.compareTo(existencia) > 0) {
+                    JOptionPane.showMessageDialog(this, "No hay suficiente existencia de " + inv + ": hay "
+                            + existencia.stripTrailingZeros().toPlainString(), getTitle(), JOptionPane.WARNING_MESSAGE);
+                } else {
+                    modelo.setValueAt(cantidad, fila, 1);
+                    recalcularFila(modelo, fila);
+                    return;
+                }
+            }
         }
     }
     
@@ -307,19 +344,20 @@ public class frmVentas extends javax.swing.JInternalFrame {
         int fila = jTableDetalleVenta.getSelectedRow();
         if (fila > -1) {
             DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
-            BigDecimal cantidad = new BigDecimal(modelo.getValueAt(fila, 1).toString());
-            BigDecimal importe = new BigDecimal(0);  
-            BigDecimal descuento = new BigDecimal(JOptionPane.showInputDialog(this, "Digita el descuento a otorgar en el producto \n Usa cantidades entre 0 y 100"));
-            modelo.setValueAt(descuento, fila, 2);
-            BigDecimal precio = new BigDecimal(modelo.getValueAt(fila, 3).toString());
-            BigDecimal subtotal = precio.multiply(cantidad);
-            descuento = descuento.divide(new BigDecimal(100));
-            importe = importe.add(subtotal);
-            descuento = descuento.multiply(importe);
-            importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
-            modelo.setValueAt(importe, fila, 4);
-            jTableDetalleVenta.setModel(modelo);
-            calcularTotal();
+            while (true) {
+                BigDecimal descuento = pedirNumero("Descuento a otorgar en el producto (entre 0 y 100 %)",
+                        modelo.getValueAt(fila, 2));
+                if (descuento == null) {
+                    return;
+                }
+                if (descuento.signum() < 0 || descuento.compareTo(new BigDecimal(100)) > 0) {
+                    JOptionPane.showMessageDialog(this, "El descuento debe estar entre 0 y 100", getTitle(), JOptionPane.WARNING_MESSAGE);
+                } else {
+                    modelo.setValueAt(descuento, fila, 2);
+                    recalcularFila(modelo, fila);
+                    return;
+                }
+            }
         }
     }
 
@@ -843,7 +881,11 @@ public class frmVentas extends javax.swing.JInternalFrame {
         frm.setLocationRelativeTo(null);
         frm.setVisible(true);
         if (frm.isVisible() == false) {
-            if (frm.getInv_seleccion().getStock().compareTo(BigDecimal.ZERO) > 0) {
+            if (frm.getInv_seleccion() == null || frm.getInv_seleccion().getId() == 0) {
+                frm.dispose();      // se cerró sin elegir producto
+                return;
+            }
+            if (frm.getInv_seleccion().getStock() != null && frm.getInv_seleccion().getStock().compareTo(BigDecimal.ONE) >= 0) {
                 addDetalle(frm.getInv_seleccion());
             } else {
                 JOptionPane.showMessageDialog(

@@ -83,6 +83,10 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   hace clic en el campo; con clic derecho o la tecla Supr se vuelve a *Consumidor final*.
 - **Crédito Fiscal** exige un cliente con NRC, NIT y giro. Si le faltan, la venta los pide una sola vez y los guarda en
   el cliente.
+- **Existencias**: no se vende más de lo que hay. *Cantidad* muestra la existencia del producto y rechaza cantidades
+  mayores, en cero o no numéricas; el descuento debe estar entre 0 y 100 %. Al registrar, la base vuelve a comprobarlo
+  con las filas del inventario bloqueadas, así que si otra caja vendió mientras tanto la venta se rechaza indicando el
+  producto, lo que hay y lo que se pide, y el detalle queda en pantalla para corregirlo.
 - **Numeración**: el ticket se numera solo. Para Factura y Crédito Fiscal se sugiere el número siguiente del
   talonario, que puede corregirse; la base no acepta dos documentos del mismo tipo con el mismo número.
 - **Impresión**: al registrar la venta se ofrece *Imprimir*, *Vista previa* o *No imprimir* (o se imprime directamente si
@@ -170,6 +174,8 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
 - **Clientes**: no se podía guardar un cliente sin teléfono (la fila vacía violaba `numero NOT NULL`); al editar, los
   teléfonos se duplicaban porque no se enviaba su código; con la dirección vacía fallaba por un parámetro mal numerado;
   el listado de clientes se caía con un cliente sin teléfonos; un correo inválido avisaba pero guardaba igual.
+- **Existencias negativas**: una venta podía vender más de lo que había y dejar el inventario en negativo; cancelar o
+  escribir un texto en *Cantidad* o *Descuento* cerraba con error, y se aceptaban descuentos mayores al 100 %.
 - **Ventas**: el tipo de documento (Ticket, Factura, Crédito Fiscal) se elegía pero no se guardaba; una venta sin
   comentario fallaba; el botón *Quitar producto* no hacía nada; ahora se rechaza una venta sin productos.
 - **Permisos por rol**: los permisos se comparaban solo por el texto de la opción, así que *Ventas* de Operaciones y
@@ -213,5 +219,6 @@ ciclo de caja (apertura, venta en el turno, entradas y salidas, anulación con d
 diferencia), la venta a consumidor final, la numeración automática del ticket, el rechazo de números repetidos y el
 crédito fiscal solo para clientes con NRC, NIT y giro, el alta, edición y baja de usuarios (con el último
 Administrador protegido), los ajustes y conteos de inventario sin existencias negativas, mover y borrar categorías, el
-registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado) y las unidades de medida.
+registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado), las unidades de medida y
+que ninguna venta deje existencias negativas.
 El JAR queda como artefacto descargable de cada ejecución.

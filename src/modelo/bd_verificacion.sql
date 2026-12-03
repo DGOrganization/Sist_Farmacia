@@ -382,3 +382,32 @@ BEGIN
     PERFORM eliminarunidad(u);
     RAISE NOTICE 'Compras y unidades correctas';
 END $$;
+
+-- Ventas: no se vende más de lo que hay en existencia (sumando el mismo producto en varias líneas).
+DO $$
+DECLARE
+    inv int; uni int; turno int; v bigint;
+BEGIN
+    SELECT id, idunidad INTO inv, uni FROM inventario WHERE coalesce(estado, true) ORDER BY id LIMIT 1;
+    UPDATE inventario SET stock = 3 WHERE id = inv;
+    turno := coalesce(turnoabierto(1), abrircaja(1, 1, 10));
+    BEGIN
+        PERFORM registrarventa(0, 1, 4, 0, NULL, '', json_build_array(
+            json_build_object('idinv', inv, 'cant', 4, 'unidad', uni, 'precio', 1, 'imp', 4, 'descpor', 0)), 4, 0, '', 1, 1);
+        RAISE EXCEPTION 'Se vendió más de la existencia';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'No hay suficiente existencia de %: hay 3.00, se quieren vender 4' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarventa(0, 1, 0, 0, NULL, '', json_build_array(
+            json_build_object('idinv', inv, 'cant', 0, 'unidad', uni, 'precio', 1, 'imp', 0, 'descpor', 0)), 0, 0, '', 1, 1);
+        RAISE EXCEPTION 'Se vendió una cantidad cero';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Las cantidades a vender deben ser mayores que cero' THEN RAISE; END IF;
+    END;
+    v := registrarventa(0, 1, 3, 0, NULL, '', json_build_array(
+        json_build_object('idinv', inv, 'cant', 3, 'unidad', uni, 'precio', 1, 'imp', 3, 'descpor', 0)), 3, 0, '', 1, 1);
+    IF (SELECT stock FROM inventario WHERE id = inv) <> 0 THEN RAISE EXCEPTION 'La venta de toda la existencia no dejó 0'; END IF;
+    PERFORM cerrarcaja(turno, 1, 0, 'Cierre de verificación');
+    RAISE NOTICE 'Existencias en ventas correctas';
+END $$;
