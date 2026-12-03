@@ -34,6 +34,7 @@ public class Telefono_modelo {
                         telefono.setId(resultado.getLong("codigo"));
                         telefono.setNumero(resultado.getString("num"));
                         telefono.setTipo(resultado.getString("tip"));
+                        telefono.setEstado(resultado.getBoolean("est"));
                         lista.add(telefono);
                     }
                 }

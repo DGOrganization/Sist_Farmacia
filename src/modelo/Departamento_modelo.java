@@ -20,7 +20,14 @@ import javax.swing.JOptionPane;
  */
 public class Departamento_modelo {
 
+    /** Departamentos con municipios y distritos (división vigente desde mayo de 2024). */
     public List<Departamento> ListarDepartamentos() {
+        return new ArrayList<>(new Distrito_modelo().ListarDivision());
+    }
+
+    /** Versión anterior: una consulta por departamento y sin distritos. Se conserva como referencia. */
+    @Deprecated
+    List<Departamento> ListarDepartamentosSinDistritos() {
         List<Departamento> lista = new ArrayList<>();
         try (
                 java.sql.Connection conn = new Conexion().getConnection();

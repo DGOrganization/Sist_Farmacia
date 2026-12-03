@@ -49,6 +49,7 @@ public class Cliente_modelo {
                         cliente.setEmail(resultado.getObject("correo") == null ? "" : resultado.getString("correo"));
                         cliente.setEstado(resultado.getBoolean("est"));
                         cliente.setMunicipio(new Municipio_controlador().Obtener(new Persona(resultado.getInt("codpersona"))));
+                        cliente.setDistrito(new Distrito_modelo().ListarDistrito(new Persona(resultado.getInt("codpersona"))));
                         cliente.setTelefono(new Telefono_controlador().Obtener(new Persona(resultado.getInt("codpersona"))));
                         lista.add(cliente);
                     }
@@ -87,6 +88,7 @@ public class Cliente_modelo {
                         cliente.setEmail(resultado.getObject("correo") == null ? "" : resultado.getString("correo"));
                         cliente.setEstado(resultado.getBoolean("est"));
                         cliente.setMunicipio(new Municipio_controlador().Obtener(new Persona(resultado.getInt("codpersona"))));
+                        cliente.setDistrito(new Distrito_modelo().ListarDistrito(new Persona(resultado.getInt("codpersona"))));
                         cliente.setTelefono(new Telefono_controlador().Obtener(new Persona(resultado.getInt("codpersona"))));
                     }
                 }
@@ -135,7 +137,8 @@ public class Cliente_modelo {
             JSONArray jsona = new JSONArray();
             pCliente.getTelefono().forEach(datos -> {
                 JSONObject jsono = new JSONObject();
-                jsono.put("num", datos.getNumero().isEmpty() ? null : datos.getNumero());
+                jsono.put("cod", datos.getId());
+                jsono.put("num", datos.getNumero() == null || datos.getNumero().isBlank() ? JSONObject.NULL : datos.getNumero());
                 jsono.put("tip", datos.getTipo());
                 jsona.put(jsono);
             });
@@ -147,7 +150,7 @@ public class Cliente_modelo {
             } else {
                  cmd.setNull(9, Types.VARCHAR);
             }
-            cmd.setInt(10, pCliente.getMunicipio().getId());
+            cmd.setInt(10, pCliente.getDistrito().getId());
             cmd.setObject(11, telefonos);
             exito = cmd.execute();
         } catch (SQLException ex) {
@@ -186,20 +189,21 @@ public class Cliente_modelo {
                 cmd.setNull(6, Types.VARCHAR);
             }
             cmd.setString(7, pCliente.getSexo());
-            if(!pCliente.getNacimiento().toString().isEmpty()){
+            if (pCliente.getNacimiento() != null) {
                 cmd.setDate(8, pCliente.getNacimiento());
             } else {
-                cmd.setNull(8, Types.VARCHAR);
+                cmd.setNull(8, Types.DATE);
             }
             if(!pCliente.getDireccion().isEmpty()){
                 cmd.setString(9, pCliente.getDireccion());
             } else {
-                cmd.setNull(8, Types.LONGNVARCHAR);
+                cmd.setNull(9, Types.VARCHAR);
             }
             JSONArray jsona = new JSONArray();
             pCliente.getTelefono().forEach(datos -> {
                 JSONObject jsono = new JSONObject();
-                jsono.put("num", datos.getNumero().isEmpty() ? null : datos.getNumero());
+                jsono.put("cod", datos.getId());
+                jsono.put("num", datos.getNumero() == null || datos.getNumero().isBlank() ? JSONObject.NULL : datos.getNumero());
                 jsono.put("tip", datos.getTipo());
                 jsona.put(jsono);
             });
@@ -211,7 +215,7 @@ public class Cliente_modelo {
             } else {
                  cmd.setNull(10, Types.VARCHAR);
             }
-            cmd.setInt(11, pCliente.getMunicipio().getId());
+            cmd.setInt(11, pCliente.getDistrito().getId());
             cmd.setObject(12, telefonos);
             exito = cmd.execute();
         } catch (SQLException ex) {

@@ -16,6 +16,16 @@ public class Departamento {
     private String _nombre;
     private List<Municipio> _municipios;
     private boolean _estado;
+    /** Código del Ministerio de Hacienda (CAT-012). */
+    private String _codigo;
+
+    public String getCodigo() {
+        return _codigo;
+    }
+
+    public void setCodigo(String _codigo) {
+        this._codigo = _codigo;
+    }
 
     public int getId() {
         return _id;

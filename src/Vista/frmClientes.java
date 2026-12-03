@@ -49,7 +49,7 @@ public class frmClientes extends javax.swing.JInternalFrame {
         lista.forEach(datos -> {
             Object[] nuevaFila = {
                 datos,
-                datos.getTelefono().get(0),
+                datos.getTelefono() == null || datos.getTelefono().isEmpty() ? "No tiene" : datos.getTelefono().get(0),
                 datos.getDireccion()
             };
             if (datos.isEstado()) {

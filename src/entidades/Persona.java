@@ -103,6 +103,21 @@ public class Persona {
         return _municipio;
     }
 
+    /** Distrito de residencia (división territorial vigente desde mayo de 2024). */
+    private Distrito _distrito;
+
+    public Distrito getDistrito() {
+        return _distrito;
+    }
+
+    /** Asigna el distrito y, con él, su municipio. */
+    public void setDistrito(Distrito _distrito) {
+        this._distrito = _distrito;
+        if (_distrito != null && _distrito.getMunicipio() != null) {
+            this._municipio = _distrito.getMunicipio();
+        }
+    }
+
     public void setMunicipio(Municipio _municipio) {
         this._municipio = _municipio;
     }

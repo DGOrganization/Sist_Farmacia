@@ -10,6 +10,7 @@ import controlador.Cliente_controlador;
 import controlador.Departamento_controlador;
 import entidades.Cliente;
 import entidades.Departamento;
+import entidades.Distrito;
 import entidades.Municipio;
 import entidades.Telefono;
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ public class frmNuevoCliente extends javax.swing.JDialog {
 
     private Cliente cliente;
     private boolean editar;
+    private Telefono telCasa;
+    private Telefono telCelular;
     private List<Departamento> deptos;
     private Departamento_controlador controlador_depto;
     private Cliente_controlador controlador;
@@ -43,19 +46,6 @@ public class frmNuevoCliente extends javax.swing.JDialog {
         super(parent, modal);
         initComponents();
         //this.setTitle(new Gestionar().Leer("Empresa", "nombre"));
-    }
-
-    private Departamento buscador(List<Departamento> deps) {
-        Departamento encontrado = new Departamento();
-        for (Departamento dep : deps) {
-            for (Municipio muni : dep.getMunicipios()) {
-                if (cliente.getMunicipio().getId() == muni.getId()) {
-                    encontrado = dep;
-                    break;
-                }
-            }
-        }
-        return encontrado;
     }
 
     /**
@@ -90,6 +80,8 @@ public class frmNuevoCliente extends javax.swing.JDialog {
         cboDepto = new javax.swing.JComboBox<>();
         jLabel14 = new javax.swing.JLabel();
         cboMunicipio = new javax.swing.JComboBox<>();
+        lblDistrito = new javax.swing.JLabel();
+        cboDistrito = new javax.swing.JComboBox<>();
         jLabel8 = new javax.swing.JLabel();
         txtTelefono = new javax.swing.JFormattedTextField();
         jLabel9 = new javax.swing.JLabel();
@@ -182,6 +174,16 @@ public class frmNuevoCliente extends javax.swing.JDialog {
         jLabel14.setText("Municipio:");
 
         cboMunicipio.setFont(new java.awt.Font("Tahoma", 0, 12)); // NOI18N
+        cboMunicipio.addItemListener(new java.awt.event.ItemListener() {
+            public void itemStateChanged(java.awt.event.ItemEvent evt) {
+                cboMunicipioItemStateChanged(evt);
+            }
+        });
+
+        lblDistrito.setFont(new java.awt.Font("Tahoma", 0, 12)); // NOI18N
+        lblDistrito.setText("Distrito:");
+
+        cboDistrito.setFont(new java.awt.Font("Tahoma", 0, 12)); // NOI18N
 
         jLabel8.setFont(new java.awt.Font("Tahoma", 0, 12)); // NOI18N
         jLabel8.setText("Telefono:");
@@ -242,6 +244,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
                                     .addGroup(jPanel1Layout.createSequentialGroup()
                                         .addComponent(jLabel7, javax.swing.GroupLayout.DEFAULT_SIZE, 87, Short.MAX_VALUE)
                                         .addGap(5, 5, 5))
+                                    .addComponent(lblDistrito, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                                     .addComponent(jLabel8, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                                     .addComponent(jLabel10, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
@@ -252,6 +255,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
                                         .addComponent(jLabel14)
                                         .addGap(10, 10, 10)
                                         .addComponent(cboMunicipio, javax.swing.GroupLayout.PREFERRED_SIZE, 174, javax.swing.GroupLayout.PREFERRED_SIZE))
+                                    .addComponent(cboDistrito, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                                     .addGroup(jPanel1Layout.createSequentialGroup()
                                         .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                                             .addComponent(txtTelefono, javax.swing.GroupLayout.DEFAULT_SIZE, 170, Short.MAX_VALUE)
@@ -259,7 +263,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
                                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                                         .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                                             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanel1Layout.createSequentialGroup()
-                                                .addComponent(jLabel9, javax.swing.GroupLayout.PREFERRED_SIZE, 41, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                                .addComponent(jLabel9)
                                                 .addGap(10, 10, 10)
                                                 .addComponent(txtCelular, javax.swing.GroupLayout.PREFERRED_SIZE, 174, javax.swing.GroupLayout.PREFERRED_SIZE))
                                             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanel1Layout.createSequentialGroup()
@@ -353,6 +357,10 @@ public class frmNuevoCliente extends javax.swing.JDialog {
                                 .addGap(7, 7, 7)
                                 .addComponent(jLabel14, javax.swing.GroupLayout.PREFERRED_SIZE, 20, javax.swing.GroupLayout.PREFERRED_SIZE))))
                     .addComponent(cboMunicipio, javax.swing.GroupLayout.Alignment.TRAILING, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblDistrito, javax.swing.GroupLayout.PREFERRED_SIZE, 20, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(cboDistrito, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(jPanel1Layout.createSequentialGroup()
@@ -474,17 +482,11 @@ public class frmNuevoCliente extends javax.swing.JDialog {
             } else {
                 cliente.setDui("");
             }
+            // Se envía el código del teléfono que ya existía para actualizarlo (o desactivarlo si se
+            // borró) en lugar de duplicarlo; los campos vacíos de un cliente nuevo no se envían.
             List<Telefono> telefonos = new ArrayList<>();
-            if (!(txtTelefono.getText().isEmpty() || txtTelefono.getText().trim().equals("-"))) {
-                telefonos.add(new Telefono(txtTelefono.getText(), "Casa"));
-            } else {
-                telefonos.add(new Telefono("", ""));
-            }
-            if (!(txtCelular.getText().isEmpty() || txtCelular.getText().trim().equals("-"))) {
-                telefonos.add(new Telefono(txtCelular.getText(), "Movil"));
-            } else {
-                telefonos.add(new Telefono("", ""));
-            }
+            agregarTelefono(telefonos, telCasa, txtTelefono.getText(), "Casa");
+            agregarTelefono(telefonos, telCelular, txtCelular.getText(), "Celular");
             if (!(txtNIT.getText().isEmpty() || txtNIT.getText().trim().equals("---"))) {
                 cliente.setNit(txtNIT.getText());
             } else {
@@ -501,12 +503,16 @@ public class frmNuevoCliente extends javax.swing.JDialog {
             } else {
                 cliente.setDireccion("");
             }
-            cliente.setMunicipio((Municipio) cboMunicipio.getSelectedItem());
-            if (telefonos.isEmpty()) {
-                cliente.setTelefono(null);
-            } else {
-                cliente.setTelefono(telefonos);
+            Distrito distrito = (Distrito) cboDistrito.getSelectedItem();
+            if (distrito == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Seleccione el departamento, el municipio y el distrito del cliente",
+                        new Gestionar().Leer("Empresa", "nombre"),
+                        JOptionPane.WARNING_MESSAGE);
+                return;
             }
+            cliente.setDistrito(distrito);
+            cliente.setTelefono(telefonos);
             if (!txtEmail.getText().isEmpty()) {
                 if (validar.validarEmail(txtEmail.getText())) {
                     cliente.setEmail(txtEmail.getText());
@@ -515,6 +521,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
                             "Este correo no es valido",
                             new Gestionar().Leer("Empresa", "nombre"),
                             JOptionPane.ERROR_MESSAGE);
+                    return;
                 }
             } else {
                 cliente.setEmail("");
@@ -560,7 +567,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
         deptos = controlador_depto.Obtener();
         controlador = new Cliente_controlador();
         deptos.stream().forEach(cboDepto::addItem);
-        deptos.get(deptos.indexOf(cboDepto.getSelectedItem())).getMunicipios().stream().forEach(cboMunicipio::addItem);
+        cargarMunicipios();
 
         if (isEditar()) {
             txtNombre.setText(cliente.getNombre());
@@ -570,16 +577,18 @@ public class frmNuevoCliente extends javax.swing.JDialog {
             cboSexo.setSelectedItem(cliente.getSexo());
             jdcNacimiento.setDate(cliente.getNacimiento());
             txtDireccion.setText(cliente.getDireccion());
-            cboDepto.setSelectedItem(buscador(deptos));
-            for (int i = 0; i < cboMunicipio.getItemCount() - 1; i++) {
-                System.out.println("Municipio cbo == " + cboMunicipio.getItemAt(i));
-                if (cliente.getMunicipio().getId() == cboMunicipio.getItemAt(i).getId()) {
-                    cboMunicipio.setSelectedIndex(i);
-                    break;
+            seleccionarDistrito(cliente.getDistrito());
+            // Un cliente puede tener cero, uno o dos teléfonos; se ubican por tipo, no por posición.
+            List<Telefono> tels = cliente.getTelefono() == null ? new ArrayList<>() : cliente.getTelefono();
+            for (Telefono t : tels) {
+                if ("Casa".equalsIgnoreCase(t.getTipo())) {
+                    if (telCasa == null || t.isEstado()) telCasa = t;
+                } else if (telCelular == null || t.isEstado()) {
+                    telCelular = t;
                 }
             }
-            txtTelefono.setText(cliente.getTelefono().get(0).getNumero());
-            txtCelular.setText(cliente.getTelefono().get(1).getNumero());
+            txtTelefono.setText(telCasa == null ? "" : telCasa.getNumero());
+            txtCelular.setText(telCelular == null ? "" : telCelular.getNumero());
             txtEmail.setText(cliente.getEmail());
             chkEstado.setSelected(cliente.isEstado());
         } else {
@@ -588,10 +597,58 @@ public class frmNuevoCliente extends javax.swing.JDialog {
     }//GEN-LAST:event_formWindowOpened
 
     private void cboDeptoItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboDeptoItemStateChanged
-        // TODO add your handling code here:
-        cboMunicipio.removeAllItems();
-        deptos.get(deptos.indexOf(cboDepto.getSelectedItem())).getMunicipios().stream().forEach(cboMunicipio::addItem);
+        if (evt.getStateChange() == java.awt.event.ItemEvent.SELECTED) {
+            cargarMunicipios();
+        }
     }//GEN-LAST:event_cboDeptoItemStateChanged
+
+    private void cboMunicipioItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboMunicipioItemStateChanged
+        if (evt.getStateChange() == java.awt.event.ItemEvent.SELECTED) {
+            cargarDistritos();
+        }
+    }//GEN-LAST:event_cboMunicipioItemStateChanged
+
+    /** Municipios (44 desde mayo de 2024) del departamento seleccionado. */
+    private static boolean telefonoVacio(String texto) {
+        return texto == null || texto.replace("-", "").isBlank();
+    }
+
+    private static void agregarTelefono(List<Telefono> lista, Telefono existente, String texto, String tipo) {
+        String numero = telefonoVacio(texto) ? "" : texto.trim();
+        if (existente != null) {
+            lista.add(new Telefono(existente.getId(), numero, tipo));
+        } else if (!numero.isEmpty()) {
+            lista.add(new Telefono(numero, tipo));
+        }
+    }
+
+    private void cargarMunicipios() {
+        cboMunicipio.removeAllItems();
+        Departamento depto = (Departamento) cboDepto.getSelectedItem();
+        if (depto != null && depto.getMunicipios() != null) {
+            depto.getMunicipios().forEach(cboMunicipio::addItem);
+        }
+        cargarDistritos();
+    }
+
+    /** Distritos (antiguos municipios) del municipio seleccionado. */
+    private void cargarDistritos() {
+        cboDistrito.removeAllItems();
+        Municipio muni = (Municipio) cboMunicipio.getSelectedItem();
+        if (muni != null && muni.getDistritos() != null) {
+            muni.getDistritos().forEach(cboDistrito::addItem);
+        }
+    }
+
+    /** Selecciona departamento, municipio y distrito de un cliente existente. */
+    private void seleccionarDistrito(Distrito distrito) {
+        if (distrito == null || distrito.getMunicipio() == null) {
+            return;
+        }
+        cboDepto.setSelectedItem(distrito.getMunicipio().getDepartamento());
+        cboMunicipio.setSelectedItem(distrito.getMunicipio());
+        cboDistrito.setSelectedItem(distrito);
+    }
 
     /**
      * @param args the command line arguments
@@ -635,6 +692,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
     private javax.swing.JButton btnCancelar;
     private javax.swing.JButton btnGuardar;
     private javax.swing.JComboBox<Departamento> cboDepto;
+    private javax.swing.JComboBox<Distrito> cboDistrito;
     private javax.swing.JComboBox<Municipio> cboMunicipio;
     private javax.swing.JComboBox<String> cboSexo;
     private javax.swing.JCheckBox chkEstado;
@@ -644,6 +702,7 @@ public class frmNuevoCliente extends javax.swing.JDialog {
     private javax.swing.JLabel jLabel12;
     private javax.swing.JLabel jLabel13;
     private javax.swing.JLabel jLabel14;
+    private javax.swing.JLabel lblDistrito;
     private javax.swing.JLabel jLabel15;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;

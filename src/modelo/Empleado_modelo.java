@@ -40,6 +40,7 @@ public class Empleado_modelo {
                         empleado.setEmail(resultado.getObject("correo") == null ? "" : resultado.getString("correo"));
                         empleado.setEstado(resultado.getBoolean("est"));
                         empleado.setMunicipio(new Municipio_modelo().ListarMunicipio(new Persona(resultado.getInt("codpersona"))));
+                        empleado.setDistrito(new Distrito_modelo().ListarDistrito(new Persona(resultado.getInt("codpersona"))));
                         empleado.setTelefono(new Telefono_modelo().ListarTelefonos(new Persona(resultado.getInt("codpersona"))));
                     }
                 }

@@ -13,6 +13,35 @@ public class Municipio {
     private int _id;
     private String _nombre;
     private boolean _estado;
+    /** Código del Ministerio de Hacienda (CAT-013). */
+    private String _codigo;
+    private Departamento _departamento;
+    private java.util.List<Distrito> _distritos = new java.util.ArrayList<>();
+
+    public String getCodigo() {
+        return _codigo;
+    }
+
+    public void setCodigo(String _codigo) {
+        this._codigo = _codigo;
+    }
+
+    public Departamento getDepartamento() {
+        return _departamento;
+    }
+
+    public void setDepartamento(Departamento _departamento) {
+        this._departamento = _departamento;
+    }
+
+    /** Distritos del municipio (división territorial vigente desde mayo de 2024). */
+    public java.util.List<Distrito> getDistritos() {
+        return _distritos;
+    }
+
+    public void setDistritos(java.util.List<Distrito> _distritos) {
+        this._distritos = _distritos;
+    }
 
     public int getId() {
         return _id;
