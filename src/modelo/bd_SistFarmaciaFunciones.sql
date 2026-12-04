@@ -542,19 +542,21 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
- SELECT registrarinventario(
-	'Metocarbamol 2',
-	'Para los dolores de musculo cotidiano',
-	1,
-	2,
-	1,
-	50,
-	500,
-	'2018-07-13',
-	'[{"cant":"2.50"}, {"cant":"3.50"}, {"cant":"4.50"}, {"cant":"5.50"}, {"cant":"6.50"}, {"cant":"7.50"}]',
-	null,
-	null
- );
+-- Ejemplo de uso (comentado: al ejecutarse creaba un producto "Metocarbamol 2" repetido
+-- cada vez que se volvía a correr este script).
+--  SELECT registrarinventario(
+-- 	'Metocarbamol 2',
+-- 	'Para los dolores de musculo cotidiano',
+-- 	1,
+-- 	2,
+-- 	1,
+-- 	50,
+-- 	500,
+-- 	'2018-07-13',
+-- 	'[{"cant":"2.50"}, {"cant":"3.50"}, {"cant":"4.50"}, {"cant":"5.50"}, {"cant":"6.50"}, {"cant":"7.50"}]',
+-- 	null,
+-- 	null
+--  );
 
  CREATE OR REPLACE FUNCTION public.obtenerbodegas()
   RETURNS TABLE(codigo integer, bodega character varying, dir text, est boolean) AS

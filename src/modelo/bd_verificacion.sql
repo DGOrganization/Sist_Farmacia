@@ -411,3 +411,90 @@ BEGIN
     PERFORM cerrarcaja(turno, 1, 0, 'Cierre de verificación');
     RAISE NOTICE 'Existencias en ventas correctas';
 END $$;
+
+-- Alertas, bodegas, traslados, precios e importación desde Excel (sección 12).
+DO $$
+DECLARE
+    b1 int; b2 int; inv int; t int; n int; idp int; r record;
+BEGIN
+    b1 := guardarbodega(0, 'Verif Origen', 'A');
+    b2 := guardarbodega(0, 'Verif Destino', 'B');
+    BEGIN
+        PERFORM guardarbodega(0, 'verif origen', '');
+        RAISE EXCEPTION 'Se repitió la bodega';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe la bodega%' THEN RAISE; END IF;
+    END;
+    -- Producto nuevo importado en la bodega de origen: 10 unidades, mínimo 12, vence en 15 días.
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 2, 'codigo', 'VERIF1',
+        'producto', 'Producto de verificación', 'categoria', (SELECT nombre FROM categorias WHERE estado ORDER BY id LIMIT 1),
+        'unidad', (SELECT nombre FROM unidades ORDER BY id LIMIT 1), 'bodega', 'Verif Origen', 'existencia', '10',
+        'minimo', '12', 'vencimiento', (current_date + 15)::text, 'precios', json_build_array('2.50', '2.00'))));
+    IF r.accion <> 'Nuevo' THEN RAISE EXCEPTION 'Importación de producto nuevo: % %', r.accion, r.detalle; END IF;
+    SELECT id INTO inv FROM inventario WHERE internalcod = 'VERIF1';
+    IF (SELECT stock FROM inventario WHERE id = inv) <> 10 THEN RAISE EXCEPTION 'La importación no cargó la existencia'; END IF;
+    IF (SELECT count(*) FROM movimientos WHERE idinventario = inv AND origen = 'Importación') <> 1 THEN
+        RAISE EXCEPTION 'La importación no dejó el movimiento en el kárdex';
+    END IF;
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 2, 'codigo', 'verif1',
+        'bodega', 'Verif Origen', 'existenciaNueva', '99', 'precios', json_build_array('2.50', '2.00'))));
+    IF r.accion <> 'Sin cambios' THEN RAISE EXCEPTION 'Reimportar sin cambios: % %', r.accion, r.detalle; END IF;
+    SELECT * INTO r FROM importarinventario(1, '[{"fila": 3, "codigo": "VERIF2", "producto": "x", "categoria": "No existe"}]');
+    IF r.accion <> 'Error' OR r.detalle <> 'La categoría "No existe" no existe' THEN RAISE EXCEPTION 'Fila con error: %', r.detalle; END IF;
+    -- Alertas.
+    IF (SELECT string_agg(alerta, ',' ORDER BY prioridad) FROM obteneralertasinventario(30) WHERE codinv = inv) <> 'Por vencer,Bajo mínimo' THEN
+        RAISE EXCEPTION 'Alertas del producto: %', (SELECT string_agg(alerta, ',') FROM obteneralertasinventario(30) WHERE codinv = inv);
+    END IF;
+    IF EXISTS (SELECT 1 FROM obteneralertasinventario(10) WHERE codinv = inv AND alerta = 'Por vencer') THEN
+        RAISE EXCEPTION 'Con 10 días no debe estar por vencer';
+    END IF;
+    -- Traslados.
+    BEGIN
+        PERFORM registrartraslado(b1, b2, 1, '', json_build_array(json_build_object('idinv', inv, 'cant', 11)));
+        RAISE EXCEPTION 'Se trasladó más de la existencia';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%no puede quedar negativa%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrartraslado(b1, b1, 1, '', json_build_array(json_build_object('idinv', inv, 'cant', 1)));
+        RAISE EXCEPTION 'Se trasladó a la misma bodega';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Elija bodegas de origen y destino distintas' THEN RAISE; END IF;
+    END;
+    t := registrartraslado(b1, b2, 1, 'Verificación', json_build_array(json_build_object('idinv', inv, 'cant', 4)));
+    IF (SELECT stock FROM inventario WHERE id = inv) <> 6
+       OR (SELECT stock FROM inventario WHERE internalcod = 'VERIF1' AND idbodega = b2) <> 4 THEN
+        RAISE EXCEPTION 'El traslado no movió las existencias';
+    END IF;
+    IF (SELECT count(*) FROM precios p JOIN inventario i ON i.id = p.idinventario WHERE i.internalcod = 'VERIF1' AND i.idbodega = b2) <> 2 THEN
+        RAISE EXCEPTION 'El producto creado en la bodega de destino no tiene sus precios';
+    END IF;
+    IF (SELECT productos || '/' || unidades FROM obtenertraslados() WHERE cod = t) <> '1/4.00' THEN RAISE EXCEPTION 'obtenertraslados'; END IF;
+    PERFORM registrartraslado(b1, b2, 1, '', json_build_array(json_build_object('idinv', inv, 'cant', 1)));
+    IF (SELECT count(*) FROM inventario WHERE internalcod = 'VERIF1' AND idbodega = b2) <> 1 THEN
+        RAISE EXCEPTION 'El segundo traslado duplicó el producto en el destino';
+    END IF;
+    BEGIN
+        PERFORM desactivarbodega(b2);
+        RAISE EXCEPTION 'Se desactivó una bodega con existencias';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La bodega todavía tiene existencias%' THEN RAISE; END IF;
+    END;
+    -- Precios.
+    SELECT o.idprecio INTO idp FROM obtenerpreciosproductos() o WHERE o.codinv = inv ORDER BY o.idprecio LIMIT 1;
+    n := actualizarprecios(1, json_build_array(json_build_object('idprecio', idp, 'precio', 2.75)), 'Verificación');
+    IF n <> 1 OR (SELECT cantidad FROM precios WHERE id = idp) <> 2.75
+       OR NOT EXISTS (SELECT 1 FROM historialprecios WHERE idprecio = idp AND anterior = 2.50 AND nuevo = 2.75) THEN
+        RAISE EXCEPTION 'actualizarprecios no guardó el precio o el historial';
+    END IF;
+    BEGIN
+        PERFORM actualizarprecios(1, json_build_array(json_build_object('idprecio', idp, 'precio', 0)), '');
+        RAISE EXCEPTION 'Se aceptó un precio cero';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El precio de % debe ser mayor que cero' THEN RAISE; END IF;
+    END;
+    IF (SELECT e.precios FROM obtenerinventarioexportar() e WHERE e.codinv = inv) <> ARRAY[2.75, 2.00]::numeric[] THEN
+        RAISE EXCEPTION 'La exportación no trae los precios en orden';
+    END IF;
+    RAISE NOTICE 'Alertas, bodegas, traslados, precios e importación correctos';
+END $$;

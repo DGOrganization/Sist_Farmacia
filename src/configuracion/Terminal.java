@@ -1,7 +1,7 @@
 package configuracion;
 
 /**
- * Configuración propia de cada equipo (Terminal.properties, en la carpeta de ejecución):
+ * Configuración propia de cada equipo (Terminal.properties, en la carpeta de datos, ver Carpeta):
  * la caja que usa este equipo y sus impresoras. No se comparte entre equipos.
  */
 public final class Terminal {
@@ -12,7 +12,7 @@ public final class Terminal {
     }
 
     private static String leer(String clave, String porDefecto) {
-        if (!new java.io.File(ARCHIVO + ".properties").exists()) {
+        if (!java.nio.file.Files.exists(Carpeta.archivo(ARCHIVO + ".properties"))) {
             return porDefecto;
         }
         String valor = new Gestionar().Leer(ARCHIVO, clave);
@@ -70,5 +70,14 @@ public final class Terminal {
 
     public static void setImprimirAlVender(boolean valor) {
         guardar("imprimir.automatico", String.valueOf(valor));
+    }
+
+    /** Carpeta de los respaldos de la base de datos (vacío = Respaldos en la carpeta de datos). */
+    public static String getCarpetaRespaldos() {
+        return leer("respaldo.carpeta", "");
+    }
+
+    public static void setCarpetaRespaldos(String carpeta) {
+        guardar("respaldo.carpeta", carpeta);
     }
 }

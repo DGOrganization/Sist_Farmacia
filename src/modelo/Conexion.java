@@ -21,29 +21,44 @@ import org.apache.commons.dbcp2.BasicDataSource;
  *
  * @author dakrpastiursSennin
  */
-public final class Conexion {    
-    private static final BasicDataSource pool = new BasicDataSource();
-    static {     
-        pool.setDriverClassName("org.postgresql.Driver");
-        pool.setUrl(ConfigConexion.url());
-        pool.setUsername(ConfigConexion.usuario());
-        pool.setPassword(ConfigConexion.clave());
-        pool.setInitialSize(1);
-        pool.setMaxTotal(8);
-        pool.setMaxIdle(4);
-        pool.setMaxWait(Duration.ofSeconds(10));
-        pool.setValidationQuery("SELECT 1");
-        pool.setTestOnBorrow(true);
-        pool.setConnectionProperties("ApplicationName=SistFarmacia-Escritorio");
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                pool.close();
-            } catch (SQLException ex) {
-                System.err.println("Error al cerrar el pool: " + ex.getMessage());
-            }
-        }));
+public final class Conexion {
+    private static volatile BasicDataSource pool = crear();
+
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> cerrar(pool)));
     }
-    
+
+    private static BasicDataSource crear() {
+        BasicDataSource ds = new BasicDataSource();
+        ds.setDriverClassName("org.postgresql.Driver");
+        ds.setUrl(ConfigConexion.url());
+        ds.setUsername(ConfigConexion.usuario());
+        ds.setPassword(ConfigConexion.clave());
+        ds.setInitialSize(1);
+        ds.setMaxTotal(8);
+        ds.setMaxIdle(4);
+        ds.setMaxWait(Duration.ofSeconds(10));
+        ds.setValidationQuery("SELECT 1");
+        ds.setTestOnBorrow(true);
+        ds.setConnectionProperties("ApplicationName=SistFarmacia-Escritorio");
+        return ds;
+    }
+
+    private static void cerrar(BasicDataSource ds) {
+        try {
+            ds.close();
+        } catch (SQLException ex) {
+            System.err.println("Error al cerrar el pool: " + ex.getMessage());
+        }
+    }
+
+    /** Vuelve a crear el pool con la configuración actual (tras cambiarla en el asistente o restaurar). */
+    public static synchronized void reiniciar() {
+        BasicDataSource anterior = pool;
+        pool = crear();
+        cerrar(anterior);
+    }
+
     public Conexion(){
     }
 

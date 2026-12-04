@@ -25,7 +25,7 @@ public class Gestionar {
     
     public String Leer(String archivo, String propiedad) {
         try {
-            _input = new FileInputStream(archivo + ".properties");
+            _input = new FileInputStream(Carpeta.archivo(archivo + ".properties").toFile());
             propiedades.load(_input);
         } catch (IOException ex) {
             System.err.println("Error " + ex.getMessage());
@@ -43,15 +43,16 @@ public class Gestionar {
     
     public void Modificar(String archivo, String propiedad, String valor){
         try{
-            File _archivo = new File(archivo + ".properties");
+            File _archivo = Carpeta.archivo(archivo + ".properties").toFile();
             if(!_archivo.exists()){
                 _archivo.createNewFile();
             } 
-            _input = new FileInputStream(_archivo);
-            propiedades.load(_input);
+            try (InputStream entrada = new FileInputStream(_archivo)) {
+                propiedades.load(entrada);
+            }
             propiedades.setProperty(propiedad, valor);
             _output = new FileOutputStream(_archivo);
-            propiedades.store(_output, "prueba de escritura de propiedades");
+            propiedades.store(_output, "Sistema de Farmacia");
         } catch(IOException ex){
             System.err.println("Error " + ex.getMessage());
         } finally {

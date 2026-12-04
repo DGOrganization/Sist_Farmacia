@@ -164,15 +164,17 @@ INSERT INTO tmp_menu_actual VALUES
   ('Operaciones', 'Compras', 4), ('Operaciones', 'Ventas', 5), ('Operaciones', 'Inventario Inicial', 6),
   ('Operaciones', 'Caja', 7),
   ('Consultas', 'Compras', 1), ('Consultas', 'Ventas', 2), ('Consultas', 'Ajuste de Inventario', 3),
-  ('Consultas', 'Corte de Caja', 4), ('Consultas', 'Movimientos', 5),
+  ('Consultas', 'Corte de Caja', 4), ('Consultas', 'Movimientos', 5), ('Consultas', 'Alertas de Inventario', 6),
   ('Procesos', 'Actualizacion de Precios', 1), ('Procesos', 'Exportar a Excel', 2),
   ('Procesos', 'Importar desde Excel', 3), ('Procesos', 'Ajustar Categorias', 4),
+  ('Procesos', 'Traslado entre Bodegas', 5),
   ('Reportes', 'Compras', 1), ('Reportes', 'Ventas', 2), ('Reportes', 'Movimientos', 3),
   ('Reportes', 'Cortes de Caja', 4), ('Reportes', 'Bodegas y Costos', 5), ('Reportes', 'Lista de Precios', 6),
   ('Reportes', 'Clientes', 7), ('Reportes', 'Proveedores', 8),
   ('Configuración', 'Administrar', 1), ('Configuración', 'Usuarios', 2), ('Configuración', 'Roles', 3),
   ('Configuración', 'Datos de Empresa', 4), ('Configuración', 'Configurar Impresora', 5),
-  ('Configuración', 'Unidades', 6), ('Configuración', 'Categorias', 7);
+  ('Configuración', 'Unidades', 6), ('Configuración', 'Categorias', 7), ('Configuración', 'Bodegas', 8),
+  ('Configuración', 'Respaldo de Datos', 9), ('Configuración', 'Base de Datos', 10);
 
 INSERT INTO public.admin_menus (nombre, idmodulo)
 SELECT t.nombre, mo.id
@@ -1063,3 +1065,494 @@ BEGIN
     DELETE FROM unidades WHERE id = cod;
 END
 $BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 12. Alertas de inventario, bodegas, traslados, precios e importación
+-- ---------------------------------------------------------------------
+
+-- Alertas: vencidos, agotados, por vencer (dentro de "dias") y bajo el mínimo.
+-- Un producto puede aparecer con dos alertas (por ejemplo, por vencer y bajo el mínimo).
+CREATE OR REPLACE FUNCTION public.obteneralertasinventario(dias int)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, bodega varchar, existencia numeric, minimo int,
+                 vencimiento date, diasvence int, alerta varchar, prioridad int) AS
+$$
+    WITH inv AS (
+        SELECT i.id, i.internalcod, a.nombre, coalesce(b.nombre, '') AS bodega, i.stock, i.stockmin,
+               i.fechavencimiento, (i.fechavencimiento - current_date) AS faltan
+        FROM inventario i
+        JOIN articulos a ON a.id = i.idarticulo
+        LEFT JOIN bodegas b ON b.id = i.idbodega
+        WHERE coalesce(i.estado, true) AND coalesce(a.estado, true)
+    )
+    SELECT * FROM (
+        SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Vencido'::varchar, 1
+        FROM inv WHERE stock > 0 AND faltan < 0
+        UNION ALL
+        SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Agotado'::varchar, 2
+        FROM inv WHERE stock <= 0
+        UNION ALL
+        SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Por vencer'::varchar, 3
+        FROM inv WHERE stock > 0 AND faltan BETWEEN 0 AND greatest(coalesce(dias, 30), 0)
+        UNION ALL
+        SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Bajo mínimo'::varchar, 4
+        FROM inv WHERE stock > 0 AND stockmin > 0 AND stock <= stockmin
+    ) t
+    ORDER BY 10, 8, 3
+$$ LANGUAGE sql STABLE;
+
+-- Bodegas con cuántos productos y unidades tienen.
+CREATE OR REPLACE FUNCTION public.obtenerbodegasresumen()
+  RETURNS TABLE (cod int, nombre varchar, ubicacion text, activa boolean, productos int, unidades numeric) AS
+$$
+    SELECT b.id, b.nombre, b.ubicacion, coalesce(b.estado, true),
+           count(i.id) FILTER (WHERE i.stock > 0)::int, coalesce(sum(i.stock) FILTER (WHERE i.stock > 0), 0)
+    FROM bodegas b
+    LEFT JOIN inventario i ON i.idbodega = b.id AND coalesce(i.estado, true)
+    GROUP BY b.id, b.nombre, b.ubicacion, b.estado
+    ORDER BY coalesce(b.estado, true) DESC, lower(b.nombre)
+$$ LANGUAGE sql STABLE;
+
+-- Crea (cod 0) o modifica una bodega; el nombre no se repite. Devuelve su código.
+CREATE OR REPLACE FUNCTION public.guardarbodega(cod int, nom varchar, ubic text) RETURNS int AS
+$BODY$
+DECLARE
+    n varchar := btrim(coalesce(nom, ''));
+    resultado int;
+BEGIN
+    IF n = '' THEN
+        RAISE EXCEPTION 'Escriba el nombre de la bodega';
+    END IF;
+    IF length(n) > 20 THEN
+        RAISE EXCEPTION 'El nombre de la bodega admite hasta 20 caracteres';
+    END IF;
+    IF EXISTS (SELECT 1 FROM bodegas WHERE lower(nombre) = lower(n) AND id <> coalesce(cod, 0)) THEN
+        RAISE EXCEPTION 'Ya existe la bodega %', n;
+    END IF;
+    IF coalesce(cod, 0) = 0 THEN
+        INSERT INTO bodegas (nombre, ubicacion, estado) VALUES (n, coalesce(btrim(ubic), ''), true) RETURNING id INTO resultado;
+    ELSE
+        UPDATE bodegas SET nombre = n, ubicacion = coalesce(btrim(ubic), ''), estado = true
+        WHERE id = cod RETURNING id INTO resultado;
+        IF resultado IS NULL THEN
+            RAISE EXCEPTION 'La bodega no existe';
+        END IF;
+    END IF;
+    RETURN resultado;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Una bodega con existencias no se desactiva: primero se trasladan sus productos.
+CREATE OR REPLACE FUNCTION public.desactivarbodega(cod int) RETURNS void AS
+$BODY$
+DECLARE
+    n int;
+BEGIN
+    SELECT count(*) INTO n FROM inventario WHERE idbodega = cod AND stock > 0 AND coalesce(estado, true);
+    IF n > 0 THEN
+        RAISE EXCEPTION 'La bodega todavía tiene existencias (% productos): trasládelas primero a otra bodega', n;
+    END IF;
+    IF (SELECT count(*) FROM bodegas WHERE coalesce(estado, true) AND id <> cod) = 0 THEN
+        RAISE EXCEPTION 'Debe quedar al menos una bodega activa';
+    END IF;
+    UPDATE bodegas SET estado = false WHERE id = cod;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Productos con existencia en una bodega (para elegir qué trasladar).
+CREATE OR REPLACE FUNCTION public.obtenerinventariobodega(bodega int)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, unidad varchar, existencia numeric, vencimiento date) AS
+$$
+    SELECT i.id, i.internalcod, a.nombre, u.nombre, i.stock, i.fechavencimiento
+    FROM inventario i
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN unidades u ON u.id = i.idunidad
+    WHERE i.idbodega = bodega AND i.stock > 0 AND coalesce(i.estado, true)
+    ORDER BY a.nombre, i.id
+$$ LANGUAGE sql STABLE;
+
+CREATE TABLE IF NOT EXISTS public.traslados (
+    id serial PRIMARY KEY,
+    fecha timestamp NOT NULL DEFAULT now(),
+    idbodegaorigen int NOT NULL REFERENCES public.bodegas (id),
+    idbodegadestino int NOT NULL REFERENCES public.bodegas (id),
+    idempleado int REFERENCES public.empleados (id),
+    comentario text
+);
+CREATE TABLE IF NOT EXISTS public.detalletraslados (
+    idtraslado int NOT NULL REFERENCES public.traslados (id),
+    idinvorigen int NOT NULL REFERENCES public.inventario (id),
+    idinvdestino int NOT NULL REFERENCES public.inventario (id),
+    cantidad numeric(20,2) NOT NULL CHECK (cantidad > 0),
+    PRIMARY KEY (idtraslado, idinvorigen)
+);
+
+-- Traslada productos entre bodegas: [{"idinv": 2, "cant": 5}, ...].
+-- Si el producto no existe en la bodega de destino se crea allí (mismo código, categoría,
+-- unidad, mínimos, vencimiento y precios). Devuelve el número de traslado.
+CREATE OR REPLACE FUNCTION public.registrartraslado(origen int, destino int, empleado int, coment text, detalles json)
+  RETURNS int AS
+$BODY$
+DECLARE
+    codtraslado int;
+    fila record;
+    invdestino int;
+    nomorigen varchar;
+    nomdestino varchar;
+BEGIN
+    IF origen IS NULL OR destino IS NULL OR origen = destino THEN
+        RAISE EXCEPTION 'Elija bodegas de origen y destino distintas';
+    END IF;
+    SELECT nombre INTO nomorigen FROM bodegas WHERE id = origen AND coalesce(estado, true);
+    SELECT nombre INTO nomdestino FROM bodegas WHERE id = destino AND coalesce(estado, true);
+    IF nomorigen IS NULL OR nomdestino IS NULL THEN
+        RAISE EXCEPTION 'La bodega de origen o de destino no existe o está desactivada';
+    END IF;
+    IF detalles IS NULL OR json_array_length(detalles) = 0 THEN
+        RAISE EXCEPTION 'Agregue al menos un producto al traslado';
+    END IF;
+    IF EXISTS (SELECT 1 FROM json_to_recordset(detalles) AS t(cant numeric) WHERE t.cant IS NULL OR t.cant <= 0) THEN
+        RAISE EXCEPTION 'Las cantidades a trasladar deben ser mayores que cero';
+    END IF;
+    IF EXISTS (SELECT t.idinv FROM json_to_recordset(detalles) AS t(idinv int) GROUP BY t.idinv HAVING count(*) > 1) THEN
+        RAISE EXCEPTION 'Un producto aparece dos veces en el traslado';
+    END IF;
+    INSERT INTO traslados (idbodegaorigen, idbodegadestino, idempleado, comentario)
+    VALUES (origen, destino, empleado, nullif(btrim(coment), ''))
+    RETURNING id INTO codtraslado;
+
+    FOR fila IN
+        SELECT t.idinv, t.cant, i.idarticulo, i.idunidad, i.idbodega, a.nombre
+        FROM json_to_recordset(detalles) AS t(idinv int, cant numeric)
+        JOIN inventario i ON i.id = t.idinv
+        JOIN articulos a ON a.id = i.idarticulo
+        ORDER BY t.idinv
+    LOOP
+        IF fila.idbodega IS DISTINCT FROM origen THEN
+            RAISE EXCEPTION '% no está en la bodega %', fila.nombre, nomorigen;
+        END IF;
+        SELECT i.id INTO invdestino FROM inventario i
+        WHERE i.idarticulo = fila.idarticulo AND i.idunidad = fila.idunidad AND i.idbodega = destino
+        ORDER BY coalesce(i.estado, true) DESC, i.id LIMIT 1;
+        IF invdestino IS NULL THEN
+            INSERT INTO inventario (idarticulo, idcategoria, idunidad, estado, stock, stockmin, stockmax,
+                                    fechavencimiento, idbodega, internalcod)
+            SELECT idarticulo, idcategoria, idunidad, true, 0, stockmin, stockmax, fechavencimiento, destino, internalcod
+            FROM inventario WHERE id = fila.idinv
+            RETURNING id INTO invdestino;
+            INSERT INTO precios (cantidad, idinventario, estado, tipo)
+            SELECT cantidad, invdestino, true, tipo FROM precios
+            WHERE idinventario = fila.idinv AND coalesce(estado, true) ORDER BY id;
+        ELSE
+            UPDATE inventario SET estado = true WHERE id = invdestino AND NOT coalesce(estado, true);
+        END IF;
+        -- ajustarinventario rechaza dejar la existencia del origen en negativo.
+        PERFORM ajustarinventario(fila.idinv, -fila.cant, 'Traslado N° ' || codtraslado || ' a ' || nomdestino,
+                                  empleado, 'Traslado');
+        PERFORM ajustarinventario(invdestino, fila.cant, 'Traslado N° ' || codtraslado || ' desde ' || nomorigen,
+                                  empleado, 'Traslado');
+        INSERT INTO detalletraslados (idtraslado, idinvorigen, idinvdestino, cantidad)
+        VALUES (codtraslado, fila.idinv, invdestino, fila.cant);
+    END LOOP;
+    RETURN codtraslado;
+END
+$BODY$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.obtenertraslados()
+  RETURNS TABLE (cod int, fecha timestamp, origen varchar, destino varchar, usuario text, productos int,
+                 unidades numeric, comentario text) AS
+$$
+    SELECT t.id, t.fecha, bo.nombre, bd.nombre, concat_ws(' ', p.nombre, p.apellidopaterno),
+           (SELECT count(*)::int FROM detalletraslados d WHERE d.idtraslado = t.id),
+           (SELECT coalesce(sum(d.cantidad), 0) FROM detalletraslados d WHERE d.idtraslado = t.id),
+           t.comentario
+    FROM traslados t
+    JOIN bodegas bo ON bo.id = t.idbodegaorigen
+    JOIN bodegas bd ON bd.id = t.idbodegadestino
+    LEFT JOIN empleados e ON e.id = t.idempleado
+    LEFT JOIN personas p ON p.id = e.idpersona
+    ORDER BY t.fecha DESC, t.id DESC
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.obtenerdetalletraslado(cod int)
+  RETURNS TABLE (codigo varchar, producto varchar, unidad varchar, cantidad numeric) AS
+$$
+    SELECT i.internalcod, a.nombre, u.nombre, d.cantidad
+    FROM detalletraslados d
+    JOIN inventario i ON i.id = d.idinvorigen
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN unidades u ON u.id = i.idunidad
+    WHERE d.idtraslado = cod
+    ORDER BY a.nombre
+$$ LANGUAGE sql STABLE;
+
+-- Precios: historial de cambios y actualización masiva.
+CREATE TABLE IF NOT EXISTS public.historialprecios (
+    id serial PRIMARY KEY,
+    idprecio int NOT NULL REFERENCES public.precios (id),
+    anterior numeric(20,2),
+    nuevo numeric(20,2) NOT NULL,
+    fecha timestamp NOT NULL DEFAULT now(),
+    idempleado int REFERENCES public.empleados (id),
+    motivo varchar(100)
+);
+
+-- Cada precio activo con su producto y el último costo de compra (para no vender bajo el costo).
+CREATE OR REPLACE FUNCTION public.obtenerpreciosproductos()
+  RETURNS TABLE (idprecio int, codinv int, codigo varchar, producto varchar, categoria varchar, bodega varchar,
+                 tipo varchar, precio numeric, costo numeric) AS
+$$
+    SELECT pr.id, i.id, i.internalcod, a.nombre, c.nombre, coalesce(b.nombre, ''),
+           coalesce(nullif(btrim(pr.tipo), ''),
+                    'Precio ' || row_number() OVER (PARTITION BY i.id ORDER BY pr.id))::varchar,
+           pr.cantidad,
+           (SELECT d.preciounitario FROM detallecompras d JOIN compras co ON co.id = d.idcompra
+            WHERE d.idinventario = i.id AND coalesce(co.estado, true)
+            ORDER BY co.fecha DESC, co.id DESC LIMIT 1)
+    FROM precios pr
+    JOIN inventario i ON i.id = pr.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN categorias c ON c.id = i.idcategoria
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    WHERE coalesce(pr.estado, true) AND coalesce(i.estado, true)
+    ORDER BY a.nombre, i.id, pr.id
+$$ LANGUAGE sql STABLE;
+
+-- Aplica precios nuevos [{"idprecio": 1, "precio": 2.75}, ...]. Devuelve cuántos cambiaron.
+CREATE OR REPLACE FUNCTION public.actualizarprecios(empleado int, cambios json, motivo varchar) RETURNS int AS
+$BODY$
+DECLARE
+    fila record;
+    n int := 0;
+BEGIN
+    IF cambios IS NULL OR json_array_length(cambios) = 0 THEN
+        RAISE EXCEPTION 'No hay precios que actualizar';
+    END IF;
+    FOR fila IN
+        SELECT t.idprecio, round(t.precio, 2) AS precio, p.cantidad AS anterior, a.nombre
+        FROM json_to_recordset(cambios) AS t(idprecio int, precio numeric)
+        JOIN precios p ON p.id = t.idprecio
+        JOIN inventario i ON i.id = p.idinventario
+        JOIN articulos a ON a.id = i.idarticulo
+        ORDER BY t.idprecio
+    LOOP
+        IF fila.precio IS NULL OR fila.precio <= 0 THEN
+            RAISE EXCEPTION 'El precio de % debe ser mayor que cero', fila.nombre;
+        END IF;
+        IF fila.precio <> fila.anterior THEN
+            UPDATE precios SET cantidad = fila.precio WHERE id = fila.idprecio;
+            INSERT INTO historialprecios (idprecio, anterior, nuevo, idempleado, motivo)
+            VALUES (fila.idprecio, fila.anterior, fila.precio, empleado,
+                    left(coalesce(nullif(btrim(motivo), ''), 'Actualización de precios'), 100));
+            n := n + 1;
+        END IF;
+    END LOOP;
+    RETURN n;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Exportación del inventario a Excel: una fila por producto y bodega, con sus precios en orden.
+CREATE OR REPLACE FUNCTION public.obtenerinventarioexportar()
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, descripcion text, categoria varchar, bodega varchar,
+                 unidad varchar, existencia numeric, minimo int, maximo int, vencimiento date, precios numeric[]) AS
+$$
+    SELECT i.id, i.internalcod, a.nombre, a.descripcion, c.nombre, coalesce(b.nombre, ''), u.nombre, i.stock,
+           i.stockmin, i.stockmax, i.fechavencimiento,
+           coalesce((SELECT array_agg(p.cantidad ORDER BY p.id) FROM precios p
+                     WHERE p.idinventario = i.id AND coalesce(p.estado, true)), '{}')
+    FROM inventario i
+    JOIN articulos a ON a.id = i.idarticulo
+    JOIN categorias c ON c.id = i.idcategoria
+    JOIN unidades u ON u.id = i.idunidad
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    WHERE coalesce(i.estado, true)
+    ORDER BY c.nombre, a.nombre, i.id
+$$ LANGUAGE sql STABLE;
+
+-- Importación desde Excel. Cada fila: {"fila", "codigo", "producto", "descripcion", "categoria", "bodega",
+-- "unidad", "existencia", "minimo", "maximo", "vencimiento", "precios": [..]}.
+-- "existenciaNueva" en lugar de "existencia": solo se usa si el producto es nuevo (así un archivo
+-- exportado hace días no devuelve las existencias a como estaban).
+-- Un producto se identifica por código y bodega (o, sin código, por nombre y bodega): si existe se actualiza (nombre, categoría, unidad,
+-- mínimos, vencimiento, precios y, si se indicó, existencia como ajuste); si no, se crea.
+-- Devuelve el resultado de cada fila; si alguna tiene error la aplicación deshace todo (rollback).
+CREATE OR REPLACE FUNCTION public.importarinventario(empleado int, filas json)
+  RETURNS TABLE (fila int, codigo varchar, producto varchar, accion varchar, detalle text) AS
+$BODY$
+DECLARE
+    r record;
+    inv record;
+    codcat int; codbod int; coduni int; codart int; codinv int;
+    cambios text[];
+    precio numeric;
+    k int;
+    idp int;
+    codnuevo varchar;
+    nprecios int;
+BEGIN
+    IF filas IS NULL OR json_array_length(filas) = 0 THEN
+        RAISE EXCEPTION 'El archivo no tiene productos';
+    END IF;
+    FOR r IN
+        SELECT (e->>'fila')::int AS nfila, nullif(btrim(e->>'codigo'), '') AS cod, nullif(btrim(e->>'producto'), '') AS prod,
+               nullif(btrim(e->>'descripcion'), '') AS descr, nullif(btrim(e->>'categoria'), '') AS cat,
+               nullif(btrim(e->>'bodega'), '') AS bod, nullif(btrim(e->>'unidad'), '') AS uni,
+               coalesce(e->>'existencia', e->>'existenciaNueva') AS existnueva,
+               e->>'existencia' AS exist, e->>'minimo' AS minimo, e->>'maximo' AS maximo,
+               nullif(btrim(e->>'vencimiento'), '') AS vence, e->'precios' AS lista
+        FROM json_array_elements(filas) e
+    LOOP
+        fila := r.nfila; codigo := r.cod; producto := r.prod; cambios := '{}';
+        BEGIN
+            -- Bodega: la indicada o la primera activa.
+            IF r.bod IS NULL THEN
+                SELECT id INTO codbod FROM bodegas WHERE coalesce(estado, true) ORDER BY id LIMIT 1;
+            ELSE
+                SELECT id INTO codbod FROM bodegas WHERE lower(nombre) = lower(r.bod) AND coalesce(estado, true);
+                IF codbod IS NULL THEN RAISE EXCEPTION 'La bodega "%" no existe', r.bod; END IF;
+            END IF;
+            codcat := NULL; coduni := NULL;
+            IF r.cat IS NOT NULL THEN
+                SELECT id INTO codcat FROM categorias WHERE lower(nombre) = lower(r.cat) AND estado;
+                IF codcat IS NULL THEN RAISE EXCEPTION 'La categoría "%" no existe', r.cat; END IF;
+            END IF;
+            IF r.uni IS NOT NULL THEN
+                SELECT id INTO coduni FROM unidades WHERE lower(nombre) = lower(r.uni) OR lower(abreviado) = lower(r.uni)
+                ORDER BY (lower(nombre) = lower(r.uni)) DESC LIMIT 1;
+                IF coduni IS NULL THEN RAISE EXCEPTION 'La unidad "%" no existe', r.uni; END IF;
+            END IF;
+            IF r.existnueva IS NOT NULL AND (r.existnueva::numeric) < 0 THEN RAISE EXCEPTION 'La existencia no puede ser negativa'; END IF;
+            IF coalesce(r.minimo::numeric, 0) < 0 OR coalesce(r.maximo::numeric, 0) < 0 THEN
+                RAISE EXCEPTION 'El mínimo y el máximo no pueden ser negativos';
+            END IF;
+            IF r.minimo IS NOT NULL AND r.maximo IS NOT NULL AND r.maximo::numeric > 0 AND r.minimo::numeric > r.maximo::numeric THEN
+                RAISE EXCEPTION 'El mínimo es mayor que el máximo';
+            END IF;
+            IF r.lista IS NOT NULL AND EXISTS (SELECT 1 FROM json_array_elements_text(r.lista) x WHERE x::numeric <= 0) THEN
+                RAISE EXCEPTION 'Los precios deben ser mayores que cero';
+            END IF;
+
+            -- Sin código, se busca por nombre en la misma bodega (así reimportar no duplica productos).
+            SELECT i.* INTO inv FROM inventario i JOIN articulos a ON a.id = i.idarticulo
+            WHERE i.idbodega IS NOT DISTINCT FROM codbod
+              AND CASE WHEN r.cod IS NOT NULL THEN lower(i.internalcod) = lower(r.cod) ELSE lower(a.nombre) = lower(r.prod) END
+            ORDER BY coalesce(i.estado, true) DESC, i.id LIMIT 1;
+
+            IF inv.id IS NULL THEN
+                -- Producto nuevo.
+                IF r.prod IS NULL THEN RAISE EXCEPTION 'Escriba el nombre del producto'; END IF;
+                IF codcat IS NULL THEN RAISE EXCEPTION 'Indique la categoría del producto nuevo'; END IF;
+                IF coduni IS NULL THEN RAISE EXCEPTION 'Indique la unidad del producto nuevo'; END IF;
+                IF r.lista IS NULL OR json_array_length(r.lista) = 0 THEN
+                    RAISE EXCEPTION 'Indique al menos un precio para el producto nuevo';
+                END IF;
+                codnuevo := r.cod;
+                IF codnuevo IS NULL THEN
+                    SELECT upper(left(r.prod, 1)) || lpad((coalesce(max(substr(internalcod, 2)::int), 0) + 1)::text, 4, '0')
+                    INTO codnuevo FROM inventario
+                    WHERE upper(left(internalcod, 1)) = upper(left(r.prod, 1)) AND substr(internalcod, 2) ~ '^[0-9]+$';
+                END IF;
+                INSERT INTO articulos (nombre, descripcion) VALUES (r.prod, r.descr) RETURNING id INTO codart;
+                INSERT INTO inventario (idarticulo, idcategoria, idunidad, estado, stock, stockmin, stockmax,
+                                        fechavencimiento, idbodega, internalcod)
+                VALUES (codart, codcat, coduni, true, 0, coalesce(r.minimo::numeric, 0)::int,
+                        coalesce(r.maximo::numeric, 0)::int, coalesce(r.vence::date, current_date + 365), codbod, codnuevo)
+                RETURNING id INTO codinv;
+                INSERT INTO precios (cantidad, idinventario, estado)
+                SELECT round(x::numeric, 2), codinv, true FROM json_array_elements_text(r.lista) WITH ORDINALITY AS t(x, n)
+                ORDER BY n;
+                IF coalesce(r.existnueva::numeric, 0) > 0 THEN
+                    PERFORM ajustarinventario(codinv, r.existnueva::numeric, 'Importación desde Excel', empleado, 'Importación');
+                END IF;
+                codigo := codnuevo;
+                accion := 'Nuevo';
+                detalle := 'Se crea en ' || (SELECT nombre FROM bodegas WHERE id = codbod)
+                           || CASE WHEN coalesce(r.existnueva::numeric, 0) > 0 THEN ' con existencia ' || r.existnueva ELSE '' END;
+            ELSE
+                codinv := inv.id;
+                IF r.prod IS NOT NULL AND r.prod <> (SELECT nombre FROM articulos WHERE id = inv.idarticulo) THEN
+                    UPDATE articulos SET nombre = r.prod WHERE id = inv.idarticulo;
+                    cambios := cambios || 'nombre'::text;
+                END IF;
+                IF r.descr IS NOT NULL AND r.descr IS DISTINCT FROM (SELECT descripcion FROM articulos WHERE id = inv.idarticulo) THEN
+                    UPDATE articulos SET descripcion = r.descr WHERE id = inv.idarticulo;
+                    cambios := cambios || 'descripción'::text;
+                END IF;
+                IF codcat IS NOT NULL AND codcat <> inv.idcategoria THEN
+                    UPDATE inventario SET idcategoria = codcat WHERE id = codinv; cambios := cambios || 'categoría'::text;
+                END IF;
+                IF coduni IS NOT NULL AND coduni <> inv.idunidad THEN
+                    UPDATE inventario SET idunidad = coduni WHERE id = codinv; cambios := cambios || 'unidad'::text;
+                END IF;
+                IF r.minimo IS NOT NULL AND r.minimo::numeric::int <> inv.stockmin THEN
+                    UPDATE inventario SET stockmin = r.minimo::numeric::int WHERE id = codinv; cambios := cambios || 'mínimo'::text;
+                END IF;
+                IF r.maximo IS NOT NULL AND r.maximo::numeric::int <> inv.stockmax THEN
+                    UPDATE inventario SET stockmax = r.maximo::numeric::int WHERE id = codinv; cambios := cambios || 'máximo'::text;
+                END IF;
+                IF r.vence IS NOT NULL AND r.vence::date <> inv.fechavencimiento THEN
+                    UPDATE inventario SET fechavencimiento = r.vence::date WHERE id = codinv; cambios := cambios || 'vencimiento'::text;
+                END IF;
+                IF r.lista IS NOT NULL THEN
+                    SELECT count(*) INTO nprecios FROM precios p WHERE p.idinventario = codinv AND coalesce(p.estado, true);
+                    k := 0;
+                    FOR precio IN SELECT round(x::numeric, 2) FROM json_array_elements_text(r.lista) WITH ORDINALITY AS t(x, n) ORDER BY n
+                    LOOP
+                        k := k + 1;
+                        SELECT p.id INTO idp FROM precios p WHERE p.idinventario = codinv AND coalesce(p.estado, true)
+                        ORDER BY p.id OFFSET k - 1 LIMIT 1;
+                        IF idp IS NULL THEN
+                            INSERT INTO precios (cantidad, idinventario, estado) VALUES (precio, codinv, true) RETURNING id INTO idp;
+                            INSERT INTO historialprecios (idprecio, anterior, nuevo, idempleado, motivo)
+                            VALUES (idp, NULL, precio, empleado, 'Importación desde Excel');
+                            cambios := cambios || ('precio ' || k);
+                        ELSIF (SELECT cantidad FROM precios WHERE id = idp) <> precio THEN
+                            INSERT INTO historialprecios (idprecio, anterior, nuevo, idempleado, motivo)
+                            SELECT idp, cantidad, precio, empleado, 'Importación desde Excel' FROM precios WHERE id = idp;
+                            UPDATE precios SET cantidad = precio WHERE id = idp;
+                            cambios := cambios || ('precio ' || k);
+                        END IF;
+                    END LOOP;
+                END IF;
+                IF r.exist IS NOT NULL AND r.exist::numeric <> inv.stock THEN
+                    PERFORM ajustarinventario(codinv, r.exist::numeric - inv.stock, 'Importación desde Excel', empleado, 'Importación');
+                    cambios := cambios || ('existencia ' || inv.stock::text || ' → ' || r.exist);
+                END IF;
+                IF NOT coalesce(inv.estado, true) THEN
+                    UPDATE inventario SET estado = true WHERE id = codinv; cambios := cambios || 'reactivado'::text;
+                END IF;
+                producto := coalesce(r.prod, (SELECT nombre FROM articulos WHERE id = inv.idarticulo));
+                accion := CASE WHEN cardinality(cambios) = 0 THEN 'Sin cambios' ELSE 'Actualizar' END;
+                detalle := array_to_string(cambios, ', ');
+            END IF;
+        EXCEPTION
+            WHEN raise_exception OR invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow
+                 OR numeric_value_out_of_range THEN
+                accion := 'Error';
+                detalle := CASE WHEN SQLSTATE = 'P0001' THEN SQLERRM ELSE 'Dato no válido: ' || SQLERRM END;
+        END;
+        inv := NULL;
+        RETURN NEXT;
+    END LOOP;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 13. Permisos del usuario de la aplicación sobre las tablas nuevas
+--    Si la aplicación se conecta con un usuario propio (por ejemplo,
+--    farmacia_app) se le dan los mismos permisos sobre las tablas creadas
+--    por este script.
+-- ---------------------------------------------------------------------
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN
+        SELECT DISTINCT g.grantee FROM information_schema.role_table_grants g
+        WHERE g.table_schema = 'public' AND g.table_name = 'ventas' AND g.privilege_type = 'INSERT'
+          AND g.grantee NOT IN ('PUBLIC', current_user)
+          AND EXISTS (SELECT 1 FROM pg_roles ro WHERE ro.rolname = g.grantee AND NOT ro.rolsuper)
+    LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', r.grantee);
+        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', r.grantee);
+    END LOOP;
+END $$;

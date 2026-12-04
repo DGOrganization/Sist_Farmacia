@@ -41,17 +41,29 @@ public class Usuario_modelo {
         } catch (SQLException ex) {
             // Mensaje orientado a la causa más común: base de datos inaccesible o mal configurada.
             java.nio.file.Path config = configuracion.ConfigConexion.archivoEnUso();
-            JOptionPane.showMessageDialog(
+            String estado = ex.getSQLState() == null ? "" : ex.getSQLState();
+            boolean sinConexion = estado.isEmpty() || estado.startsWith("08") || estado.startsWith("28")
+                    || estado.startsWith("3D") || "42883".equals(estado) || "42P01".equals(estado);
+            if (!sinConexion) {
+                Errores.mostrar(null, ex);
+                return false;
+            }
+            // Sin conexión, usuario o base inexistente, o base sin instalar (falta la función login):
+            // se ofrece el asistente de base de datos.
+            Object[] opciones = {"Configurar base de datos…", "Cerrar"};
+            int r = JOptionPane.showOptionDialog(
                     null,
                     "No se pudo conectar con la base de datos " + configuracion.ConfigConexion.url() + "\n"
-                    + ex.getMessage() + "\n\n"
+                    + Errores.mensaje(ex) + "\n\n"
                     + (config != null
-                            ? "Revise la configuración en: " + config.toAbsolutePath()
-                            : "Cree el archivo " + configuracion.ConfigConexion.ARCHIVO
-                              + " (vea sistfarmacia.properties.ejemplo)"),
+                            ? "Configuración en: " + config.toAbsolutePath()
+                            : "Todavía no hay configuración de conexión.")
+                    + "\nEl asistente permite configurar la conexión y crear o actualizar la base de datos.",
                     new configuracion.Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.ERROR_MESSAGE
-            );
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE, null, opciones, opciones[0]);
+            if (r == 0) {
+                Vista.frmBaseDatos.mostrar(null);
+            }
         }
         return validado;
     }

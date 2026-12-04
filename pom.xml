@@ -59,6 +59,17 @@
             <artifactId>flatlaf</artifactId>
             <version>3.8</version>
         </dependency>
+        <!-- Exportar e importar Excel (.xlsx). Más liviana que Apache POI (unos 2 MB menos). -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>0.19.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel-reader</artifactId>
+            <version>0.19.0</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -72,6 +83,18 @@
                     <exclude>**/*.sql</exclude>
                     <exclude>**/*.txt</exclude>
                 </excludes>
+            </resource>
+            <!-- Scripts de la base de datos dentro del .jar: los usa el asistente de base de datos
+                 (Configuración > Base de Datos) para crear o actualizar la base sin usar psql. -->
+            <resource>
+                <directory>src/modelo</directory>
+                <targetPath>sql</targetPath>
+                <includes>
+                    <include>bd_SistFarmaciaRespaldo.sql</include>
+                    <include>bd_SistFarmaciaFunciones.sql</include>
+                    <include>bd_SistFarmaciaMejoras.sql</include>
+                    <include>bd_SistFarmaciaDistritos.sql</include>
+                </includes>
             </resource>
         </resources>
         <plugins>

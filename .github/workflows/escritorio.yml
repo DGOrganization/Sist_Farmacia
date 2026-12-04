@@ -79,3 +79,39 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f src/modelo/bd_SistFarmaciaDistritos.sql
       - name: Verificar login, distritos, clientes, ventas y menús
         run: psql -v ON_ERROR_STOP=1 -f src/modelo/bd_verificacion.sql
+
+  instalador-windows:
+    name: Instalador de Windows (jpackage)
+    needs: compilar
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compilar
+        run: mvn -B -ntp package -DskipTests
+      # windows-2022 trae WiX Toolset 3, que jpackage usa para armar el instalador .exe.
+      - name: Instalador (.exe con Java incluido)
+        shell: bash
+        run: |
+          bash instalador/empaquetar.sh exe
+          mkdir -p salida && mv target/dist/*.exe salida/
+      - name: Versión portátil (.zip, sin instalar)
+        shell: bash
+        run: |
+          bash instalador/empaquetar.sh app-image
+          cd target/dist && 7z a -bd ../../salida/SistFarmacia-portatil.zip SistFarmacia > /dev/null
+      - name: Probar que el Java incluido arranca
+        shell: bash
+        run: |
+          target/dist/SistFarmacia/runtime/bin/java -version
+          target/dist/SistFarmacia/runtime/bin/java --list-modules | grep -E "java.desktop|java.sql|jdk.localedata"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: salida/
+          retention-days: 30

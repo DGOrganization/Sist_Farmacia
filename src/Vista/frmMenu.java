@@ -38,7 +38,9 @@ public class frmMenu extends javax.swing.JFrame {
         initComponents();
         lblEmpleado.setText(usuarioActual.getEmpleado().toString()); 
         setTitle(new configuracion.Gestionar().Leer("Empresa","nombre"));
+        agregarOpciones2026();
         validar.iniciarSesion(usuarioActual, jmbPrincipal.getSubElements());
+        mostrarAvisoAlertas();
         ActionListener updateClockAction = (ActionEvent e) -> {
             Locale local = Locale.of("es", "SV");
             SimpleDateFormat formateador = new SimpleDateFormat("dd 'de' MMMM 'de' yyyy - hh:mm:ss a", local);
@@ -51,9 +53,6 @@ public class frmMenu extends javax.swing.JFrame {
         jMenuAyuda.setVisible(false);
         // Opciones sin funcionalidad programada (desde 2017): ocultas hasta implementarlas.
         menuReportes.setVisible(false);
-        smProcPrecios.setVisible(false);
-        smProcExportar.setVisible(false);
-        jMenuImportar.setVisible(false);
     }
 
     /**
@@ -865,7 +864,7 @@ public class frmMenu extends javax.swing.JFrame {
     }//GEN-LAST:event_smEmpresaActionPerformed
 
     private void smProcPreciosActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_smProcPreciosActionPerformed
-        // TODO add your handling code here:
+        abrir(new frmActualizarPrecios());
     }//GEN-LAST:event_smProcPreciosActionPerformed
 
     /**
@@ -968,4 +967,105 @@ public class frmMenu extends javax.swing.JFrame {
     private javax.swing.JMenuItem smVentas;
     private javax.swing.JToolBar tblSesion;
     // End of variables declaration//GEN-END:variables
+
+    // ---- Opciones agregadas en 2026 (sin formulario de NetBeans) ----
+
+    final javax.swing.JMenuItem miAlertas = new javax.swing.JMenuItem("Alertas de Inventario");
+    final javax.swing.JMenuItem miTraslados = new javax.swing.JMenuItem("Traslado entre Bodegas");
+    final javax.swing.JMenuItem miBodegas = new javax.swing.JMenuItem("Bodegas");
+    final javax.swing.JMenuItem miRespaldo = new javax.swing.JMenuItem("Respaldo de Datos");
+    final javax.swing.JMenuItem miBaseDatos = new javax.swing.JMenuItem("Base de Datos");
+    final javax.swing.JButton btnAlertas = new javax.swing.JButton();
+
+    /**
+     * Agrega las opciones nuevas a los menús. Empiezan desactivadas: los permisos del rol
+     * (Configuración > Roles) las activan; el script de mejoras se las da al Administrador.
+     */
+    private void agregarOpciones2026() {
+        java.util.Map<javax.swing.JMenuItem, String> iconos = java.util.Map.of(miAlertas, "inventario16.png",
+                miTraslados, "inventario16.png", miBodegas, "inventario16.png", miRespaldo, "save24.png",
+                miBaseDatos, "config24.png");
+        iconos.forEach((item, icono) -> {
+            java.net.URL url = getClass().getResource("/Iconos/" + icono);
+            if (url != null) {
+                java.awt.Image img = new javax.swing.ImageIcon(url).getImage().getScaledInstance(16, 16, java.awt.Image.SCALE_SMOOTH);
+                item.setIcon(new javax.swing.ImageIcon(img));
+            }
+            item.setEnabled(false);
+        });
+        miAlertas.setName("miAlertas");
+        miTraslados.setName("miTraslados");
+        miBodegas.setName("miBodegas");
+        miRespaldo.setName("miRespaldo");
+        miBaseDatos.setName("miBaseDatos");
+        menuConsultas.add(miAlertas, menuConsultas.getPopupMenu().getComponentIndex(jMenuMovimiento) + 1);
+        menuProcesos.add(miTraslados, menuProcesos.getPopupMenu().getComponentIndex(jMenuCategorias) + 1);
+        menuSistema.add(miBodegas, menuSistema.getPopupMenu().getComponentIndex(jMenuAdCategorias) + 1);
+        menuSistema.add(miRespaldo);
+        menuSistema.add(miBaseDatos);
+        miAlertas.addActionListener(e -> abrir(new frmAlertas()));
+        miTraslados.addActionListener(e -> abrir(new frmTraslados()));
+        miBodegas.addActionListener(e -> abrir(new frmBodegas()));
+        miRespaldo.addActionListener(e -> abrir(new frmRespaldo()));
+        miBaseDatos.addActionListener(e -> frmBaseDatos.mostrar(this));
+        smProcExportar.addActionListener(e -> ExcelInventario.exportar(this));
+        jMenuImportar.addActionListener(e -> abrir(new frmImportarExcel()));
+
+        // Aviso de alertas de inventario a la derecha de la barra de menús.
+        btnAlertas.setName("btnAlertas");
+        btnAlertas.setVisible(false);
+        btnAlertas.setFocusable(false);
+        btnAlertas.setForeground(new java.awt.Color(0xE6, 0x51, 0x00));
+        btnAlertas.setToolTipText("Productos vencidos, agotados, por vencer o bajo el mínimo");
+        btnAlertas.addActionListener(e -> miAlertas.doClick());
+        jmbPrincipal.add(javax.swing.Box.createHorizontalGlue());
+        jmbPrincipal.add(btnAlertas);
+    }
+
+    /** Cuenta las alertas en segundo plano al entrar y cada 10 minutos (solo si el rol puede verlas). */
+    private void mostrarAvisoAlertas() {
+        Runnable contar = () -> {
+            if (!miAlertas.isEnabled()) {
+                btnAlertas.setVisible(false);
+                return;
+            }
+            new javax.swing.SwingWorker<Integer, Void>() {
+                @Override
+                protected Integer doInBackground() {
+                    return frmAlertas.contar();
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        int n = get();
+                        btnAlertas.setText("\u26A0 " + n + (n == 1 ? " alerta de inventario" : " alertas de inventario"));
+                        btnAlertas.setVisible(n > 0);
+                    } catch (Exception ex) {
+                        btnAlertas.setVisible(false);
+                    }
+                }
+            }.execute();
+        };
+        contar.run();
+        new Timer(10 * 60 * 1000, e -> contar.run()).start();
+    }
+
+    /** Abre una ventana interna; si ya hay una del mismo tipo abierta, la trae al frente. */
+    void abrir(JInternalFrame nueva) {
+        for (JInternalFrame f : desktop.getAllFrames()) {
+            if (f.getClass() == nueva.getClass() && f.isVisible()) {
+                nueva.dispose();
+                try {
+                    f.setIcon(false);
+                    f.setSelected(true);
+                } catch (PropertyVetoException ex) {
+                    // ya está al frente
+                }
+                f.toFront();
+                return;
+            }
+        }
+        Ui.abrir(desktop, nueva);
+    }
 }

@@ -4,7 +4,28 @@ Sistema de compras, ventas, inventario y caja para farmacia, desarrollado en Jav
 Esta rama (`mejoras-app-escritorio`) parte de `master` y lo actualiza para que compile, se instale y funcione
 de forma segura con herramientas actuales, **sin rediseñar la aplicación ni sus formularios**.
 
-## Requisitos
+## Instalar en Windows (sin compilar)
+1. Descargue el instalador desde GitHub: pestaña **Actions** → la última ejecución correcta de *Escritorio* en esta
+   rama → artefacto **instalador-windows**. Trae `SistFarmacia-2.0.0.exe` (instalador) y `SistFarmacia-portatil.zip`
+   (se descomprime y se usa sin instalar). Ambos incluyen su propio Java: no hace falta instalar Java.
+2. Ejecute el instalador (no pide permisos de administrador: se instala para el usuario actual) y abra
+   *Sistema de Farmacia* desde el menú Inicio o el escritorio.
+3. Necesita PostgreSQL (13 o superior) en ese equipo o en otro de la red, instalado desde postgresql.org o con Docker.
+4. Si la aplicación no encuentra la base de datos, en el inicio de sesión ofrece **Configurar base de datos…**: escriba
+   el servidor, la base y el usuario de la aplicación; en la parte 2, el usuario administrador de PostgreSQL
+   (`postgres`) y su contraseña, y pulse **Crear base de datos nueva** (crea la base, el usuario de la aplicación con
+   permisos mínimos y carga todos los scripts) o **Actualizar base existente** (si ya tiene una base de una versión
+   anterior). Después inicie sesión con `darkps` y la clave que escribió.
+
+Los archivos de la aplicación (`Empresa.properties`, `Terminal.properties`, `sistfarmacia.properties`, imágenes de
+productos y respaldos) se guardan en la carpeta `.sist-farmacia` del usuario (`C:\Users\<usuario>\.sist-farmacia`).
+Si la aplicación se ejecuta desde una carpeta que ya tiene `Empresa.properties` (instalaciones anteriores o desarrollo),
+se sigue usando esa carpeta. `-Dfarmacia.datos=ruta` elige otra.
+
+Para armar el instalador en un equipo propio: `mvn package` y luego `bash instalador/empaquetar.sh exe` en Windows
+con WiX Toolset 3 (o `bash instalador/empaquetar.sh app-image` para la versión portátil, en cualquier sistema).
+
+## Requisitos (para compilar)
 - JDK 21 (por ejemplo Eclipse Temurin 21) y Maven 3.9+
 - PostgreSQL 13 o superior (probado con 16)
 
@@ -24,7 +45,7 @@ Ejecutar, en este orden, sobre una base vacía (`db_farmacia`) con un usuario ad
 |---|---|
 | `src/modelo/bd_SistFarmaciaRespaldo.sql` | Esquema y datos (respaldo de abril de 2017). |
 | `src/modelo/bd_SistFarmaciaFunciones.sql` | Funciones actualizadas después del respaldo. |
-| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final, numeración de documentos, usuarios, ajustes de inventario, compras y unidades. Idempotente. |
+| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final, numeración de documentos, usuarios, ajustes de inventario, compras y unidades, alertas, bodegas y traslados, historial y actualización de precios, importación desde Excel. Idempotente. |
 | `src/modelo/bd_SistFarmaciaDistritos.sql` | División territorial vigente (14 departamentos, 44 municipios, 262 distritos) y migración de las direcciones. Idempotente. |
 
 ```bash
@@ -35,8 +56,12 @@ psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaDistritos.sql
 ```
 
-**Actualizar una base ya instalada** (por ejemplo, la creada con una versión anterior de esta rama): basta con volver a
-ejecutar los dos últimos scripts (las funciones de caja, ventas, usuarios, inventario y compras están en el de Mejoras). Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
+La forma más simple es el asistente de la aplicación (**Configuración > Base de Datos**, o *Configurar base de
+datos…* en el inicio de sesión): crea la base y el usuario de la aplicación y ejecuta los scripts, que van incluidos
+en el programa. Los comandos siguientes hacen lo mismo con `psql`.
+
+**Actualizar una base ya instalada** (por ejemplo, la creada con una versión anterior de esta rama): desde el asistente
+(*Actualizar base existente*) o volviendo a ejecutar los dos últimos scripts (las funciones de caja, ventas, usuarios, inventario y compras están en el de Mejoras). Son idempotentes y conservan los datos; el de distritos traslada cada cliente y
 empleado del municipio antiguo al distrito del mismo nombre y se detiene sin cambiar nada si alguno no tiene equivalente.
 ```bash
 psql -d db_farmacia -f src/modelo/bd_SistFarmaciaMejoras.sql
@@ -59,11 +84,12 @@ Para asignar una clave nueva a un usuario del sistema: `SELECT establecerclave('
 
 ## Configuración
 `sistfarmacia.properties` (vea `sistfarmacia.properties.ejemplo`), buscado en este orden:
-`-Dfarmacia.config=ruta`, la carpeta de ejecución y `~/.sist-farmacia/`. Las variables de entorno
+`-Dfarmacia.config=ruta`, la carpeta de ejecución, la carpeta de datos y `~/.sist-farmacia/`. El asistente de base de
+datos lo crea o lo modifica. Las variables de entorno
 `FARMACIA_DB_URL`, `FARMACIA_DB_USER`, `FARMACIA_DB_PASSWORD` y `FARMACIA_TEMA` (`claro`/`oscuro`) tienen prioridad.
 El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
 
-`Terminal.properties` (carpeta de ejecución) guarda lo propio de cada equipo y se crea solo desde
+`Terminal.properties` (carpeta de datos) guarda lo propio de cada equipo y se crea solo desde
 *Configuración > Configurar Impresora*: la caja en la que vende (`caja`, 1 por defecto), la impresora de tickets
 (`impresora.tickets`), la de facturas y crédito fiscal (`impresora.documentos`; vacío = predeterminada de Windows), el
 ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al vender (`imprimir.automatico`).
@@ -129,6 +155,54 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   parte de lo comprado ya se vendió, la anulación se rechaza indicando el producto.
 - **Configuración > Unidades**: crear, editar y borrar unidades de medida (nombre y abreviatura); no se borra una unidad que
   usan productos, compras o ventas.
+
+## Alertas de inventario
+- **Consultas > Alertas de Inventario**: productos **vencidos** (con existencia), **agotados**, **por vencer** (dentro de
+  los días de anticipación que se elijan; 30 por defecto, se recuerdan en `Empresa.properties` como `alertas.dias`) y
+  **bajo el mínimo** (existencia menor o igual al mínimo del producto). Cada tipo tiene su color; se filtra por tipo y
+  texto y se exporta a Excel.
+- Al entrar, si el rol puede ver las alertas, la barra de menús muestra **⚠ N alertas de inventario** a la derecha (se
+  actualiza cada 10 minutos); un clic abre la consulta.
+
+## Bodegas y traslados
+- **Configuración > Bodegas**: crear, modificar y desactivar bodegas (sucursales o almacenes) con su ubicación, y ver
+  cuántos productos y unidades tiene cada una. El nombre no se repite; una bodega con existencias no se desactiva
+  (primero se trasladan sus productos) y debe quedar al menos una activa. Modificar una desactivada la reactiva.
+- **Procesos > Traslado entre Bodegas**: se elige la bodega de origen y la de destino, se escribe en la columna
+  *Trasladar* la cantidad de cada producto y se registra. Si el producto no existía en el destino se crea allí con el
+  mismo código, categoría, unidad, mínimos, vencimiento y precios. No se traslada más de la existencia. Cada traslado
+  queda en el kárdex como salida y entrada (origen *Traslado*) y en la pestaña **Historial**, con su detalle.
+
+## Precios y Excel
+- **Procesos > Actualización de Precios**: todos los precios por producto y bodega con el **último costo de compra**.
+  Se filtra por categoría, bodega, tipo de precio y texto; *Calcular* aplica a las filas seleccionadas (o a todas las
+  visibles) un aumento o disminución en %, un monto, un **margen sobre el costo** o un precio fijo, con redondeo hacia
+  arriba a 0.05, 0.10, 0.25, 0.50 o 1.00. También se puede escribir el precio nuevo a mano. Los que quedan por debajo
+  del costo se marcan en rojo y piden confirmación. *Guardar cambios* pide el motivo y cada cambio queda en el
+  **historial de precios** (anterior, nuevo, fecha, usuario y motivo).
+- **Procesos > Exportar a Excel**: todo el inventario en un `.xlsx` (código, producto, descripción, categoría, bodega,
+  unidad, existencia, mínimo, máximo, vencimiento y los precios en columnas *Precio 1, Precio 2, …*). Las consultas
+  de alertas, traslados y precios también tienen su botón *Exportar a Excel*.
+- **Procesos > Importar desde Excel**: el mismo formato sirve para cargar cambios. Un producto se identifica por su
+  código y bodega (o, sin código, por su nombre y bodega): si existe se actualiza lo que cambió y si no existe se crea
+  (necesita nombre, categoría, unidad y al menos un precio; el código se genera si no se indica). Las celdas vacías no
+  cambian nada. Primero se **revisa** el archivo sin guardar nada y se muestra fila por fila qué se hará y qué errores
+  tiene (categoría, unidad o bodega inexistente, fecha o número inválido, precio en cero…); solo se puede importar si no
+  hay errores, y todo se guarda junto o nada. La existencia de los productos que ya existen solo se cambia si se marca
+  *Actualizar también las existencias* (así un archivo exportado hace días no borra las ventas posteriores); el cambio
+  entra al kárdex como ajuste de origen *Importación*.
+
+## Respaldo de datos
+- **Configuración > Respaldo de Datos**: *Crear respaldo ahora* guarda la base completa (formato de `pg_dump`) en la
+  carpeta `Respaldos` de la carpeta de datos, o en la que se elija con *Cambiar carpeta…* (por ejemplo una memoria USB
+  o una carpeta sincronizada; se guarda por equipo en `Terminal.properties`).
+- *Restaurar…* reemplaza todos los datos por los de un respaldo. Pide el usuario administrador de PostgreSQL y escribir
+  RESTAURAR; antes guarda automáticamente un respaldo de los datos actuales (`antes_de_restaurar_…`) y restaura en una
+  sola transacción: si algo falla, la base queda como estaba. Después vuelve a dar los permisos al usuario de la
+  aplicación.
+- Usa `pg_dump`/`pg_restore` de PostgreSQL: los busca en `respaldo.pgbin` de `sistfarmacia.properties`, en el PATH, en
+  `C:\Program Files\PostgreSQL\<versión>\bin` o, si PostgreSQL corre en Docker, dentro del contenedor (`respaldo.docker`,
+  `farmacia-db` por defecto). Deben ser de la misma versión que el servidor o más nuevos.
 
 ## Qué cambió respecto de `master` (2017)
 
@@ -199,13 +273,18 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   cancelar el cambio de cantidad cerraba con error; el botón *Editar* no hacía nada; *Consultas > Compras* no cargaba
   nada y *Mostrar Detalles* y *Anular* estaban vacíos; se podía registrar dos veces la misma factura.
 - **Unidades**: la lista no cargaba y *Nuevo*/*Editar* no guardaban (el formulario ni siquiera pedía la abreviatura).
-- **Opciones sin implementar ocultas**: Reportes, Actualización de precios, Exportar e Importar desde Excel no tenían
-  ninguna acción programada; se ocultan hasta implementarlas para no mostrar menús que no hacen nada.
+- **Opciones sin implementar**: Actualización de precios, Exportar e Importar desde Excel no tenían ninguna acción
+  programada; ahora funcionan (ver *Precios y Excel*). Reportes sigue oculto hasta implementarlo.
+- **Producto repetido al reinstalar**: el script de funciones terminaba con un ejemplo sin comentar que creaba un
+  producto "Metocarbamol 2" nuevo cada vez que se ejecutaba; ahora está comentado.
+- **Imágenes de productos**: se copiaban a una ruta armada con `\\`, que solo funcionaba en Windows y dentro de la
+  carpeta de ejecución; ahora van a `Recursos/Productos` de la carpeta de datos en cualquier sistema.
 
 ### Experiencia de uso
 - **Apariencia moderna** con FlatLaf (tema claro u oscuro) en lugar de Nimbus, con escalado correcto en pantallas
   de alta densidad, sin modificar los formularios.
-- **Mensaje de conexión útil**: si la base de datos no responde, indica la URL, la causa y dónde configurarla.
+- **Mensaje de conexión útil**: si la base de datos no responde, indica la URL y la causa y ofrece abrir el asistente
+  de base de datos para corregir la conexión o instalar la base.
 - **Pool de conexiones acotado**: máximo de conexiones, validación antes de usar y espera máxima de 10 s
   (antes la interfaz podía quedar congelada indefinidamente).
 
@@ -219,6 +298,10 @@ ciclo de caja (apertura, venta en el turno, entradas y salidas, anulación con d
 diferencia), la venta a consumidor final, la numeración automática del ticket, el rechazo de números repetidos y el
 crédito fiscal solo para clientes con NRC, NIT y giro, el alta, edición y baja de usuarios (con el último
 Administrador protegido), los ajustes y conteos de inventario sin existencias negativas, mover y borrar categorías, el
-registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado), las unidades de medida y
-que ninguna venta deje existencias negativas.
-El JAR queda como artefacto descargable de cada ejecución.
+registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado), las unidades de medida,
+que ninguna venta deje existencias negativas, las alertas de vencimiento y mínimo, bodegas y traslados (sin pasar de
+la existencia y sin duplicar el producto en el destino), la actualización de precios con su historial y la
+importación desde Excel (producto nuevo, reimportación sin cambios y filas con error).
+El JAR queda como artefacto descargable de cada ejecución. Un tercer trabajo, en Windows, arma con `jpackage` el
+instalador `.exe` y la versión portátil `.zip`, ambos con su propio Java, y los deja como artefacto
+**instalador-windows**.

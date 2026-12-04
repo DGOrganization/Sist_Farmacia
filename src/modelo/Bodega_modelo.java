@@ -76,4 +76,25 @@ public class Bodega_modelo {
         }
         return bodega;
     }
+
+    // ---- 2026: administración de bodegas (Configuración > Bodegas) ----
+
+    /** cod, nombre, ubicacion, activa, productos, unidades. */
+    public static List<Object[]> Resumen() throws SQLException {
+        return Consulta.filas("SELECT * FROM obtenerbodegasresumen()");
+    }
+
+    /** Crea (cod 0) o modifica una bodega y devuelve su código. */
+    public static int Guardar(int cod, String nombre, String ubicacion) throws SQLException {
+        return ((Number) Consulta.valor("SELECT guardarbodega(?, ?, ?)", cod, nombre, ubicacion)).intValue();
+    }
+
+    public static void Desactivar(int cod) throws SQLException {
+        Consulta.filas("SELECT desactivarbodega(?)::text", cod);
+    }
+
+    /** codinv, codigo, producto, unidad, existencia, vencimiento de los productos con existencia. */
+    public static List<Object[]> Inventario(int bodega) throws SQLException {
+        return Consulta.filas("SELECT * FROM obtenerinventariobodega(?)", bodega);
+    }
 }

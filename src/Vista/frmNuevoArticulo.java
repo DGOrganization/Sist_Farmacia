@@ -111,7 +111,7 @@ public class frmNuevoArticulo extends javax.swing.JDialog {
     }
 
     private String CopiarImagen() throws IOException {
-        String urlSalida = System.getProperty("user.dir") + "\\Recursos\\Productos";
+        String urlSalida = configuracion.Carpeta.productos().toString();
         File dir = new File(urlSalida);
         if (!dir.exists()) {
             if (dir.mkdirs()) {
@@ -120,7 +120,7 @@ public class frmNuevoArticulo extends javax.swing.JDialog {
         }
         File archivo = new File(imagenURL);
         InputStream in = new FileInputStream(archivo);
-        OutputStream out = new FileOutputStream(urlSalida + "\\" + archivo.getName());
+        OutputStream out = new FileOutputStream(new File(urlSalida, archivo.getName()));
         try {
             byte[] buffer = new byte[1024];
             int length;
@@ -128,7 +128,7 @@ public class frmNuevoArticulo extends javax.swing.JDialog {
                 out.write(buffer, 0, length);
             }
             out.flush();
-            urlSalida = urlSalida + "\\" + archivo.getName();
+            urlSalida = new File(urlSalida, archivo.getName()).getPath();
         } catch (IOException ex) {
             throw ex;
         } finally {
