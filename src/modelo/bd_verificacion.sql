@@ -630,6 +630,20 @@ BEGIN
     PERFORM * FROM reporteventasproducto(current_date - 30, current_date);
     IF (SELECT devuelto FROM reporteventasdia(current_date, current_date)) < 6 THEN RAISE EXCEPTION 'Ventas por día'; END IF;
 
+    -- Importación desde Excel: con lotes, el vencimiento no se cambia a mano.
+    PERFORM registrarcompra('VERIF-LZ', '', 0, 1, prov, json_build_array(json_build_object(
+        'idinv', inv, 'cant', 1, 'precio', 1, 'lote', 'LZ', 'vence', current_date + 200)));
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 5, 'codigo', 'VERIF1',
+        'bodega', (SELECT b.nombre FROM bodegas b JOIN inventario i ON i.idbodega = b.id WHERE i.id = inv),
+        'vencimiento', (current_date + 300)::text)));
+    IF r.accion <> 'Error' OR r.detalle NOT LIKE 'El vencimiento de % se lleva por lotes%' THEN
+        RAISE EXCEPTION 'Importar vencimiento de un producto con lotes: % %', r.accion, r.detalle;
+    END IF;
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 5, 'codigo', 'VERIF1',
+        'bodega', (SELECT b.nombre FROM bodegas b JOIN inventario i ON i.idbodega = b.id WHERE i.id = inv),
+        'vencimiento', (SELECT fechavencimiento FROM inventario WHERE id = inv)::text)));
+    IF r.accion <> 'Sin cambios' THEN RAISE EXCEPTION 'Reimportar el vencimiento por lotes: % %', r.accion, r.detalle; END IF;
+
     -- Cajas y versión.
     PERFORM guardarcaja('Caja de verificación');
     BEGIN

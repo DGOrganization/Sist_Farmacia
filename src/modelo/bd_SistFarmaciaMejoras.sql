@@ -1627,6 +1627,12 @@ BEGIN
                     UPDATE inventario SET stockmax = r.maximo::numeric::int WHERE id = codinv; cambios := cambios || 'máximo'::text;
                 END IF;
                 IF r.vence IS NOT NULL AND r.vence::date <> inv.fechavencimiento THEN
+                    -- Con lotes, el vencimiento del producto es el del lote más próximo: se cambia en la compra.
+                    IF to_regclass('public.lotes') IS NOT NULL
+                       AND EXISTS (SELECT 1 FROM lotes l WHERE l.idinventario = codinv AND l.cantidad > 0) THEN
+                        RAISE EXCEPTION 'El vencimiento de % se lleva por lotes (el más próximo es %): deje la fecha como está',
+                            coalesce(r.prod, (SELECT nombre FROM articulos WHERE id = inv.idarticulo)), to_char(inv.fechavencimiento, 'DD/MM/YYYY');
+                    END IF;
                     UPDATE inventario SET fechavencimiento = r.vence::date WHERE id = codinv; cambios := cambios || 'vencimiento'::text;
                 END IF;
                 IF r.lista IS NOT NULL THEN

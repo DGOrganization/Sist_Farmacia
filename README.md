@@ -240,7 +240,8 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   tiene (categoría, unidad o bodega inexistente, fecha o número inválido, precio en cero…); solo se puede importar si no
   hay errores, y todo se guarda junto o nada. La existencia de los productos que ya existen solo se cambia si se marca
   *Actualizar también las existencias* (así un archivo exportado hace días no borra las ventas posteriores); el cambio
-  entra al kárdex como ajuste de origen *Importación*.
+  entra al kárdex como ajuste de origen *Importación*. El vencimiento de un producto que tiene lotes con existencia no se cambia desde
+  Excel (es el del lote más próximo y se registra en cada compra): la revisión lo marca como error.
 
 ## Respaldo de datos
 - **Configuración > Respaldo de Datos**: *Crear respaldo ahora* guarda la base completa (formato de `pg_dump`) en la
