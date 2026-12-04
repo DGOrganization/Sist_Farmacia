@@ -653,6 +653,202 @@ BEGIN
         IF SQLERRM NOT LIKE 'Ya existe una caja llamada%' THEN RAISE; END IF;
     END;
     IF (SELECT count(*) FROM estadocajas() e WHERE e.turno IS NOT NULL) < 1 THEN RAISE EXCEPTION 'estadocajas'; END IF;
-    IF versionbd() <> '2026.12' THEN RAISE EXCEPTION 'versionbd'; END IF;
+    IF versionbd() <> '2026.13' THEN RAISE EXCEPTION 'versionbd'; END IF;
     RAISE NOTICE 'Reportes, kárdex, lotes, devoluciones y cajas correctos';
+END $$;
+
+-- 17. Código de barras, principio activo y sustitutos, recetas, ventas en espera, pedido sugerido,
+--     resumen del día y reimpresión.
+DO $$
+DECLARE
+    cat int := (SELECT min(id) FROM categorias);
+    uni int := (SELECT min(id) FROM unidades);
+    bod int := (SELECT min(id) FROM bodegas WHERE coalesce(estado, true));
+    bod2 int;
+    inv1 int; inv2 int; invt int;
+    v bigint;
+    r record;
+    j json;
+    det json;
+    codesp int;
+    pid int;
+BEGIN
+    inv1 := guardarproducto(json_build_object('nombre', 'Amoxicilina Verif 500 mg', 'principioactivo', 'Amoxicilina',
+        'receta', true, 'codigobarras', ' 7400000000017 ', 'categoria', cat, 'unidad', uni, 'bodega', bod,
+        'minimo', 2, 'maximo', 40, 'empleado', 1, 'imagen', '',
+        'precios', json_build_array(json_build_object('cant', 2.50, 'tipo', 'Venta 1'), json_build_object('cant', 2.25, 'tipo', 'Venta 2'))));
+    SELECT i.internalcod, i.codigobarras, a.principioactivo, a.requierereceta, i.stock INTO r
+    FROM inventario i JOIN articulos a ON a.id = i.idarticulo WHERE i.id = inv1;
+    IF r.internalcod !~ '^A[0-9]{4}$' OR r.codigobarras <> '7400000000017' OR r.principioactivo <> 'Amoxicilina'
+       OR NOT r.requierereceta OR r.stock <> 0 THEN
+        RAISE EXCEPTION 'guardarproducto (nuevo): %', r;
+    END IF;
+    IF (SELECT count(*) FROM precios WHERE idinventario = inv1) <> 2 THEN RAISE EXCEPTION 'Precios del producto nuevo'; END IF;
+    inv2 := guardarproducto(json_build_object('nombre', 'Amoxil Verif', 'principioactivo', ' amoxicilina ', 'categoria', cat,
+        'unidad', uni, 'bodega', bod, 'minimo', 5, 'maximo', 20, 'codigo', 'amx-verif',
+        'precios', json_build_array(json_build_object('cant', 3))));
+    IF (SELECT internalcod FROM inventario WHERE id = inv2) <> 'AMX-VERIF' THEN RAISE EXCEPTION 'Código interno indicado'; END IF;
+    -- Rechazos: código de barras de otro producto, nombre repetido en la bodega, código de otro, precio en cero.
+    BEGIN
+        PERFORM guardarproducto(json_build_object('id', inv2, 'nombre', 'Amoxil Verif', 'codigobarras', '7400000000017',
+            'categoria', cat, 'unidad', uni, 'bodega', bod, 'precios', json_build_array(json_build_object('cant', 3))));
+        RAISE EXCEPTION 'Se aceptó un código de barras repetido';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El código de barras 7400000000017 ya es de Amoxicilina Verif%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardarproducto(json_build_object('nombre', 'amoxil  verif', 'categoria', cat, 'unidad', uni, 'bodega', bod,
+            'precios', json_build_array(json_build_object('cant', 3))));
+        RAISE EXCEPTION 'Se aceptó un producto repetido';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe Amoxil Verif en la bodega%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardarproducto(json_build_object('nombre', 'Otro Verif', 'codigo', 'AMX-VERIF', 'categoria', cat, 'unidad', uni,
+            'bodega', bod, 'precios', json_build_array(json_build_object('cant', 3))));
+        RAISE EXCEPTION 'Se aceptó un código interno de otro producto';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El código AMX-VERIF ya es de Amoxil Verif%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardarproducto(json_build_object('nombre', 'Otro Verif', 'categoria', cat, 'unidad', uni, 'bodega', bod,
+            'precios', json_build_array(json_build_object('cant', 0))));
+        RAISE EXCEPTION 'Se aceptó un precio en cero';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El precio de venta debe ser mayor que cero%' THEN RAISE; END IF;
+    END;
+    -- Edición: el precio cambia con historial y se quita el código de barras de inv2 (estaba vacío).
+    pid := (SELECT min(id) FROM precios WHERE idinventario = inv1);
+    PERFORM guardarproducto(json_build_object('id', inv1, 'nombre', 'Amoxicilina Verif 500 mg', 'principioactivo', 'Amoxicilina',
+        'receta', true, 'codigobarras', '7400000000017', 'categoria', cat, 'unidad', uni, 'bodega', bod, 'minimo', 2,
+        'maximo', 40, 'empleado', 1, 'compatibles', json_build_array(inv2),
+        'precios', json_build_array(json_build_object('id', pid, 'cant', 2.75), json_build_object('id', pid + 1, 'cant', 2.25))));
+    IF (SELECT cantidad FROM precios WHERE id = pid) <> 2.75
+       OR NOT EXISTS (SELECT 1 FROM historialprecios WHERE idprecio = pid AND anterior = 2.50 AND motivo = 'Edición del producto') THEN
+        RAISE EXCEPTION 'Edición de precios';
+    END IF;
+    -- Búsqueda exacta por código de barras o código interno.
+    IF (SELECT array_agg(codinv) FROM buscarcodigo('7400000000017')) <> ARRAY[inv1]
+       OR (SELECT array_agg(codinv) FROM buscarcodigo(' amx-verif')) <> ARRAY[inv2] THEN
+        RAISE EXCEPTION 'buscarcodigo';
+    END IF;
+    IF (SELECT pactivo FROM obtenerarticulo((SELECT idarticulo FROM inventario WHERE id = inv1))) <> 'Amoxicilina'
+       OR (SELECT codbarras FROM obtenerinventario(inv1)) <> '7400000000017' THEN
+        RAISE EXCEPTION 'obtenerarticulo / obtenerinventario';
+    END IF;
+
+    -- Existencias y sustitutos (mismo principio activo y compatibles; con existencia).
+    PERFORM ajustarinventario(inv1, 10, 'Verificación', 1, 'Ajuste');
+    IF EXISTS (SELECT 1 FROM obtenersustitutos(inv1)) THEN RAISE EXCEPTION 'Sustituto sin existencia'; END IF;
+    PERFORM ajustarinventario(inv2, 3, 'Verificación', 1, 'Ajuste');
+    SELECT * INTO r FROM obtenersustitutos(inv1);
+    IF r.codinv <> inv2 OR r.motivo <> 'Compatible' THEN RAISE EXCEPTION 'Sustitutos de inv1: %', r; END IF;
+    SELECT * INTO r FROM obtenersustitutos(inv2);
+    IF r.codinv <> inv1 OR r.motivo <> 'Compatible' THEN RAISE EXCEPTION 'Sustitutos de inv2 (compatible inverso): %', r; END IF;
+    PERFORM guardarproducto(json_build_object('id', inv1, 'nombre', 'Amoxicilina Verif 500 mg', 'principioactivo', 'Amoxicilina',
+        'receta', true, 'codigobarras', '7400000000017', 'categoria', cat, 'unidad', uni, 'bodega', bod, 'minimo', 2,
+        'maximo', 40, 'compatibles', '[]'::json, 'precios', json_build_array(json_build_object('id', pid, 'cant', 2.75))));
+    SELECT * INTO r FROM obtenersustitutos(inv1);
+    IF r.codinv <> inv2 OR r.motivo <> 'Mismo principio activo' THEN RAISE EXCEPTION 'Sustituto por principio activo: %', r; END IF;
+    -- Traslado: el producto en la otra bodega conserva el código de barras y es sustituto.
+    bod2 := guardarbodega(0, 'Bodega Verif Barras', 'Prueba');
+    PERFORM registrartraslado(bod, bod2, 1, 'Verificación', json_build_array(json_build_object('idinv', inv1, 'cant', 2)));
+    invt := (SELECT id FROM inventario WHERE idbodega = bod2 AND idarticulo = (SELECT idarticulo FROM inventario WHERE id = inv1));
+    IF (SELECT codigobarras FROM inventario WHERE id = invt) IS DISTINCT FROM '7400000000017' THEN
+        RAISE EXCEPTION 'El traslado no copió el código de barras';
+    END IF;
+    IF (SELECT count(*) FROM buscarcodigo('7400000000017')) <> 2 THEN RAISE EXCEPTION 'buscarcodigo en dos bodegas'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM obtenersustitutos(inv1) WHERE codinv = invt AND motivo = 'Mismo producto en otra bodega') THEN
+        RAISE EXCEPTION 'Sustituto en otra bodega';
+    END IF;
+    BEGIN
+        PERFORM guardarproducto(json_build_object('id', inv1, 'nombre', 'Amoxicilina Verif 500 mg', 'categoria', cat,
+            'unidad', uni, 'bodega', bod2, 'precios', json_build_array(json_build_object('id', pid, 'cant', 2.75))));
+        RAISE EXCEPTION 'Se cambió de bodega un producto con existencia';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%use Traslado entre Bodegas' THEN RAISE; END IF;
+    END;
+
+    -- Receta: obligatoria para el producto que la requiere; queda en el libro de recetas.
+    IF turnoabierto(1) IS NULL THEN PERFORM abrircaja(1, 1, 0); END IF;
+    det := json_build_array(json_build_object('idinv', inv1, 'cant', 1, 'unidad', uni, 'precio', 2.75, 'imp', 2.75, 'descpor', 0));
+    BEGIN
+        PERFORM registrarventa(0, 1, 2.75, 0, NULL, '', det, 2.75, 0, '', 1, 1);
+        RAISE EXCEPTION 'Se vendió sin receta';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Amoxicilina Verif 500 mg se vende con receta médica%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarventa(0, 1, 2.75, 0, NULL, '', det, 2.75, 0, '', 1, 1, json_build_object('medico', 'Dr. Pérez'));
+        RAISE EXCEPTION 'Se aceptó una receta sin paciente';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE '%registre el médico y el paciente' THEN RAISE; END IF;
+    END;
+    v := registrarventa(0, 1, 2.75, 0, NULL, '', det, 2.75, 0, '', 1, 1,
+        json_build_object('numero', 'R-77', 'medico', 'Dra. Ana Pérez', 'jvpm', '12345', 'paciente', 'Juan López',
+                          'documento', '01234567-8', 'fecha', current_date::text));
+    IF (SELECT medico FROM recetas WHERE idventa = v) <> 'Dra. Ana Pérez' THEN RAISE EXCEPTION 'Receta no guardada'; END IF;
+    SELECT * INTO r FROM reporterecetas(current_date, current_date) WHERE documento LIKE '%' || (SELECT nfactura FROM ventas WHERE id = v);
+    IF r.producto <> 'Amoxicilina Verif 500 mg' OR r.paciente <> 'Juan López' OR r.jvpm <> '12345' OR r.estado <> 'Vigente' THEN
+        RAISE EXCEPTION 'reporterecetas: %', r;
+    END IF;
+    IF ultimaventa(1) <> v THEN RAISE EXCEPTION 'ultimaventa'; END IF;
+
+    -- Ventas en espera.
+    codesp := guardarventaespera(1, 1, 0, 1, 'Señora de azul', json_build_array(
+        json_build_object('idinv', inv2, 'cant', 2, 'precio', 3, 'desc', 0)), 6);
+    IF NOT EXISTS (SELECT 1 FROM obtenerventasespera(1) e WHERE e.cod = codesp AND e.productos = 1 AND e.total = 6
+                   AND e.cliente = 'Consumidor final' AND e.nota = 'Señora de azul') THEN
+        RAISE EXCEPTION 'obtenerventasespera';
+    END IF;
+    j := tomarventaespera(codesp);
+    IF (j->'detalle'->0->>'idinv')::int <> inv2 OR j->>'nota' <> 'Señora de azul' THEN RAISE EXCEPTION 'tomarventaespera: %', j; END IF;
+    BEGIN
+        PERFORM tomarventaespera(codesp);
+        RAISE EXCEPTION 'Se recuperó dos veces la misma venta en espera';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Esa venta en espera ya fue recuperada' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM guardarventaespera(1, 1, 0, 1, '', '[]', 0);
+        RAISE EXCEPTION 'Se puso en espera una venta vacía';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La venta no tiene productos%' THEN RAISE; END IF;
+    END;
+
+    -- Pedido sugerido: inv2 (3 de existencia, mínimo 5, máximo 20) se repone hasta el máximo.
+    SELECT * INTO r FROM pedidosugerido(30, 15, bod) WHERE codinv = inv2;
+    IF r.sugerido IS DISTINCT FROM 17 THEN RAISE EXCEPTION 'pedidosugerido inv2: %', r; END IF;
+    IF EXISTS (SELECT 1 FROM pedidosugerido(30, 15, bod) WHERE codinv = inv1) THEN RAISE EXCEPTION 'pedidosugerido inv1'; END IF;
+    -- Por ritmo de venta: 1 vendido en 30 días; para cubrir 300 días hacen falta 10 y hay 7.
+    IF (SELECT sugerido FROM pedidosugerido(30, 300, bod) WHERE codinv = inv1) IS DISTINCT FROM 3 THEN
+        RAISE EXCEPTION 'pedidosugerido por ritmo de venta: %', (SELECT row(p.*) FROM pedidosugerido(30, 300, bod) p WHERE codinv = inv1);
+    END IF;
+
+    -- Resumen del día.
+    j := resumendia(1);
+    IF (j->>'documentos')::int < 1 OR (j->>'recetas')::int < 1 OR json_array_length(j->'dias') <> 7
+       OR j->'caja'->>'nombre' IS NULL OR j->'top' IS NULL OR j->'alertas' IS NULL THEN
+        RAISE EXCEPTION 'resumendia: %', j;
+    END IF;
+
+    -- Excel: se exportan y se importan el código de barras, el principio activo y la receta.
+    IF (SELECT codbarras FROM obtenerinventarioexportar() WHERE codinv = inv1) <> '7400000000017' THEN
+        RAISE EXCEPTION 'Exportar código de barras';
+    END IF;
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 2, 'codigo', 'AMX-VERIF',
+        'bodega', (SELECT nombre FROM bodegas WHERE id = bod), 'codigobarras', '7400000000024', 'principioactivo', 'Amoxicilina',
+        'receta', 'Sí')));
+    IF r.accion <> 'Actualizar' OR r.detalle NOT LIKE '%código de barras%' OR r.detalle NOT LIKE '%receta%' THEN
+        RAISE EXCEPTION 'Importar datos de farmacia: % %', r.accion, r.detalle;
+    END IF;
+    IF NOT (SELECT requierereceta FROM articulos WHERE id = (SELECT idarticulo FROM inventario WHERE id = inv2)) THEN
+        RAISE EXCEPTION 'Importar receta';
+    END IF;
+    SELECT * INTO r FROM importarinventario(1, json_build_array(json_build_object('fila', 3, 'codigo', 'AMX-VERIF',
+        'bodega', (SELECT nombre FROM bodegas WHERE id = bod), 'codigobarras', '7400000000017')));
+    IF r.accion <> 'Error' OR r.detalle NOT LIKE 'El código de barras % ya es de%' THEN
+        RAISE EXCEPTION 'Importar código de barras repetido: % %', r.accion, r.detalle;
+    END IF;
+    RAISE NOTICE 'Código de barras, sustitutos, recetas, ventas en espera, pedido sugerido y resumen correctos';
 END $$;

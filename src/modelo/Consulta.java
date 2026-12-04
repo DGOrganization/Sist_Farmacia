@@ -47,6 +47,19 @@ public final class Consulta {
         return lista;
     }
 
+    /**
+     * Valor de una columna que puede no existir (columnas agregadas por una versión nueva del script
+     * de la base de datos): null si la consulta no la trae.
+     */
+    public static <T> T columna(java.sql.ResultSet rs, String nombre, Class<T> tipo) {
+        try {
+            rs.findColumn(nombre);
+            return rs.getObject(nombre, tipo);
+        } catch (SQLException ex) {
+            return null;
+        }
+    }
+
     /** Primera columna de la primera fila (o null). */
     public static Object valor(String sql, Object... parametros) throws SQLException {
         List<Object[]> l = filas(sql, parametros);

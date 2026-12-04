@@ -394,10 +394,11 @@ public class frmProducto extends javax.swing.JInternalFrame {
         frmNuevoProducto dialog = new frmNuevoProducto(frmP, true);
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);
-        if(!frmP.isVisible()){
+        if (dialog.isGuardado()) {
             inventarioList = controlador.Obtener();
             cargarDatos(inventarioList);
         }
+        dialog.dispose();
     }//GEN-LAST:event_btnNuevoActionPerformed
 
     private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed

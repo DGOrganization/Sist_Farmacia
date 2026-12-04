@@ -38,6 +38,75 @@ public class frmPagoVenta extends javax.swing.JDialog {
         Atajos.teclaEn(txtPago, "ENTER", () -> { if (btnAceptar.isEnabled()) btnAceptar.doClick(); });
         Atajos.teclaEn(txtPago, "ESCAPE", () -> lblSalirMouseClicked(null));
         txtPago.setToolTipText("Efectivo que entrega el cliente · Enter o F12: cobrar · Esc: cancelar");
+        crearBotonesRapidos();
+    }
+
+    // ------------------------------------------------------------------ cobro rápido
+
+    /** Botones de monto: exacto, siguiente dólar entero y billetes comunes (F1 a F7). */
+    private final java.util.List<javax.swing.JButton> botonesRapidos = new java.util.ArrayList<>();
+    private static final int[] BILLETES = {5, 10, 20, 50, 100};
+
+    private void crearBotonesRapidos() {
+        javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.GridLayout(1, 0, 6, 0));
+        panel.setName("pnlCobroRapido");
+        panel.setBorder(javax.swing.BorderFactory.createCompoundBorder(
+                javax.swing.BorderFactory.createTitledBorder("Cobro rápido: el cliente entrega..."),
+                javax.swing.BorderFactory.createEmptyBorder(2, 6, 6, 6)));
+        for (int i = 0; i < 2 + BILLETES.length; i++) {
+            javax.swing.JButton b = new javax.swing.JButton();
+            b.setName("btnRapido" + (i + 1));
+            b.setFocusable(false);
+            b.setMargin(new java.awt.Insets(6, 4, 6, 4));
+            b.setFont(b.getFont().deriveFont(java.awt.Font.BOLD, 13f));
+            b.addActionListener(e -> {
+                txtPago.setText(((javax.swing.JButton) e.getSource()).getClientProperty("monto").toString());
+                txtPago.requestFocusInWindow();
+            });
+            int n = i + 1;
+            Atajos.tecla(getRootPane(), "F" + n, () -> { if (b.isEnabled() && b.isVisible()) b.doClick(); });
+            botonesRapidos.add(b);
+            panel.add(b);
+        }
+        java.awt.Container original = getContentPane();
+        javax.swing.JPanel nuevo = new javax.swing.JPanel(new java.awt.BorderLayout());
+        setContentPane(nuevo);
+        nuevo.add(original, java.awt.BorderLayout.CENTER);
+        nuevo.add(panel, java.awt.BorderLayout.SOUTH);
+        pack();
+    }
+
+    /** Pone los montos según el total: los billetes menores al total quedan deshabilitados. */
+    private void prepararBotonesRapidos(BigDecimal total) {
+        if (total == null || botonesRapidos.isEmpty()) {
+            return;
+        }
+        total = total.setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal entero = total.setScale(0, java.math.RoundingMode.CEILING);
+        configurar(botonesRapidos.get(0), "Exacto", total, true);
+        // Siguiente dólar entero (solo si el total tiene centavos y no coincide con un billete).
+        boolean conCentavos = entero.compareTo(total) != 0;
+        boolean esBillete = false;
+        for (int b : BILLETES) {
+            esBillete |= entero.compareTo(BigDecimal.valueOf(b)) == 0;
+        }
+        configurar(botonesRapidos.get(1), null, entero.setScale(2), conCentavos && !esBillete);
+        for (int i = 0; i < BILLETES.length; i++) {
+            BigDecimal monto = BigDecimal.valueOf(BILLETES[i]).setScale(2);
+            javax.swing.JButton b = botonesRapidos.get(i + 2);
+            configurar(b, null, monto, true);
+            b.setEnabled(monto.compareTo(total) >= 0);
+        }
+    }
+
+    private void configurar(javax.swing.JButton b, String texto, BigDecimal monto, boolean visible) {
+        int n = botonesRapidos.indexOf(b) + 1;
+        String etiqueta = texto != null ? texto : "$" + monto.stripTrailingZeros().toPlainString();
+        b.setText("<html><center>" + etiqueta + "<br><small>F" + n + "</small></center></html>");
+        b.setToolTipText(etiqueta + (texto != null ? " (" + Montos.formato(monto) + ")" : "") + " · F" + n);
+        b.putClientProperty("monto", monto.toPlainString());
+        b.setVisible(visible);
+        b.setEnabled(true);
     }
     
     private void CalcularCambio(){
@@ -393,6 +462,7 @@ public class frmPagoVenta extends javax.swing.JDialog {
 
     public void setVentaActual(Venta ventaActual) {
         this.ventaActual = ventaActual;
+        prepararBotonesRapidos(ventaActual.getTotal());
     }
 
     public Venta getVentaActual() {

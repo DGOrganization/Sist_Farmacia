@@ -216,6 +216,7 @@ $BODY$
 -- select * from obtenerusuarios();
 
 DROP FUNCTION IF EXISTS obtenerarticulo(integer);
+DROP FUNCTION IF EXISTS public.obtenerarticulo(int);
 CREATE OR REPLACE FUNCTION public.obtenerarticulo(IN id int)
   RETURNS TABLE(cod int, prod character varying, descrip text, estado boolean) AS
 $BODY$
@@ -311,6 +312,7 @@ $BODY$
 -- select * from obtenerpreciosinv(1);
 
 DROP FUNCTION IF EXISTS obtenerinventarios();
+DROP FUNCTION IF EXISTS public.obtenerinventarios();
 CREATE OR REPLACE FUNCTION public.obtenerinventarios()
   RETURNS TABLE(
 	codigo int, 
@@ -685,15 +687,16 @@ $BODY$
 $BODY$
   LANGUAGE plpgsql;
   
- SELECT editarinventario(
-	'Ibrupofeno MK II',
-	'Para dolores II',
-	1,3,2,10,1000,
-	'2050-04-15 -06',
-	'[{"idp":31,"cant":"0.25"},{"idp":32,"cant":"0.50"},{"idp":33,"cant":"0.75"},{"idp":34,"cant":"1.50"},{"idp":35,"cant":"1.25"},{"idp":36,"cant":"1.00"}]',
-	'C:\Users\dakrpastiursSennin\Documents\NetBeansProjects\Sist_Farmacia\Recursos\Productos\pregunta.PNG',
-	7,
-	'[{"codcomp":2,"est":true},{"codcomp":8,"est":true}]');
+-- [prueba deshabilitada en 2026: cambiaba el producto 7 cada vez que se ejecutaba este script]
+--  SELECT editarinventario(
+-- 	'Ibrupofeno MK II',
+-- 	'Para dolores II',
+-- 	1,3,2,10,1000,
+-- 	'2050-04-15 -06',
+-- 	'[{"idp":31,"cant":"0.25"},{"idp":32,"cant":"0.50"},{"idp":33,"cant":"0.75"},{"idp":34,"cant":"1.50"},{"idp":35,"cant":"1.25"},{"idp":36,"cant":"1.00"}]',
+-- 	'C:\Users\dakrpastiursSennin\Documents\NetBeansProjects\Sist_Farmacia\Recursos\Productos\pregunta.PNG',
+-- 	7,
+-- 	'[{"codcomp":2,"est":true},{"codcomp":8,"est":true}]');
 
 CREATE OR REPLACE FUNCTION public.eliminarinventario( 
 	codinv int) RETURNS void AS

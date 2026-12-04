@@ -85,6 +85,7 @@ public class frmNuevoProducto extends javax.swing.JDialog {
         changeText(txtMargen2);
         changeText(txtMargen3);
         changeText(txtPrecioCompra);
+        configurarFarmacia();
 //        TableColumn tc = jtCompatibles.getColumnModel().getColumn(4);
 //        tc.setCellEditor(jtCompatibles.getDefaultEditor(Boolean.class));
 //        tc.setCellRenderer(jtCompatibles.getDefaultRenderer(Boolean.class)); 
@@ -848,77 +849,7 @@ public class frmNuevoProducto extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
-        // TODO add your handling code here:
-        if (txtProducto.getText().isEmpty() == false && jdcVencimiento.getDate() != null) {
-            inventario.setArticulo(new Articulo(0, txtProducto.getText(), txtDescripcion.getText(), true));
-            inventario.setCategoria((Categoria) cboCategoria.getSelectedItem());
-            inventario.setBodega((Bodega) cboBodega.getSelectedItem());
-            inventario.setUnidad((Unidad) cboUnidad.getSelectedItem());
-            inventario.setStockMin(Integer.parseInt(txtStockMin.getText()));
-            inventario.setStockMax(Integer.parseInt(txtStockMax.getText()));
-            inventario.setVencimiento(jdcVencimiento.getDate());
-            if (imagenURL != null || !imagenURL.isEmpty()) {
-                try {
-                    inventario.setImagen(new Imagen(0, CopiarImagen()));
-                } catch (IOException ex) {
-                    Logger.getLogger(frmNuevoProducto.class.getName()).log(Level.SEVERE, null, ex);
-                }
-            }
-            if (!isEditar()) {
-                List<Precio> precios = new ArrayList<>();
-                precios.add(new Precio(0, new BigDecimal(txtPrecio1.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta 1", true));
-                precios.add(new Precio(0, new BigDecimal(txtPrecio2.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta 2", true));
-                precios.add(new Precio(0, new BigDecimal(txtPrecio3.getText()).setScale(2, java.math.RoundingMode.DOWN), "Venta Caja", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo1.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo 1", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo2.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo 2", true));
-                precios.add(new Precio(0, new BigDecimal(txtMayoreo3.getText()).setScale(2, java.math.RoundingMode.DOWN), "Mayoreo Caja", true));
-                List<Inventario> compatibles = new ArrayList<>();
-                for (int i = 0; i < jtCompatibles.getRowCount(); i++) {
-                    Inventario compatible = (Inventario) jtCompatibles.getValueAt(i, 0);
-                    compatible.setEstado(!((Boolean) jtCompatibles.getValueAt(i, 0)));
-                    compatibles.add(compatible);
-                }
-                inventario.setPrecio(precios);
-                inventario.setCompatibles(compatibles);
-                if (controlador.Registrar(inventario)) {
-                    JOptionPane.showMessageDialog(this,
-                            "El registro ha sido ingresado exitosamente",
-                            new Gestionar().Leer("Empresa", "nombre"),
-                            JOptionPane.INFORMATION_MESSAGE);
-                }
-            } else {
-                inventario.getPrecio().get(0).setCantidad(new BigDecimal(txtPrecio1.getText()).setScale(2));
-                inventario.getPrecio().get(1).setCantidad(new BigDecimal(txtPrecio2.getText()).setScale(2));
-                inventario.getPrecio().get(2).setCantidad(new BigDecimal(txtPrecio3.getText()).setScale(2));
-                inventario.getPrecio().get(3).setCantidad(new BigDecimal(txtMayoreo1.getText()).setScale(2));
-                inventario.getPrecio().get(4).setCantidad(new BigDecimal(txtMayoreo2.getText()).setScale(2));
-                inventario.getPrecio().get(5).setCantidad(new BigDecimal(txtMayoreo3.getText()).setScale(2));
-                List<Inventario> compatibles = inventario.getCompatibles();
-                for (int i = 0; i < jtCompatibles.getRowCount(); i++) {
-                    Inventario compatible = (Inventario) jtCompatibles.getValueAt(i, 0);
-                    compatible.setEstado(!(Boolean.parseBoolean(jtCompatibles.getValueAt(i, 0).toString())));
-                    compatibles.add(compatible);
-                }
-                inventario.setCompatibles(compatibles);
-                int respuesta = JOptionPane.showConfirmDialog(this, "¿Estas seguro de editar estos datos?", new Gestionar().Leer("Empresa", "nombre"),
-                        JOptionPane.YES_NO_OPTION);
-                if (respuesta == JOptionPane.YES_OPTION) {
-                    if (controlador.Editar(inventario)) {
-                        JOptionPane.showMessageDialog(this,
-                                "El registro ha sido actualizado exitosamente",
-                                new Gestionar().Leer("Empresa", "nombre"),
-                                JOptionPane.INFORMATION_MESSAGE);
-                    }
-                }
-            }
-            this.setVisible(false);
-        } else {
-            if (txtProducto.getText().isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Debes ingresar un nombre de articulo", new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
-            } else if (jdcVencimiento.getDate() == null) {
-                JOptionPane.showMessageDialog(this, "Debes ingresar la fecha", new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
-            }
-        }
+        guardar();
     }//GEN-LAST:event_btnGuardarActionPerformed
 
     private void btnCancelarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelarActionPerformed
@@ -936,13 +867,12 @@ public class frmNuevoProducto extends javax.swing.JDialog {
     }//GEN-LAST:event_lblSeleccionarMouseClicked
 
     private void lblBorrarMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblBorrarMouseClicked
-        // TODO add your handling code here:
         lblImagen.setText("Presiona Editar para buscar una imagen...");
         lblImagen.setIcon(null);
+        imagenURL = null;
     }//GEN-LAST:event_lblBorrarMouseClicked
 
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
-        // TODO add your handling code here:
         new Categoria_controlador().Obtener().stream().forEach(cboCategoria::addItem);
         new Bodega_controlador().Obtener().stream().forEach(cboBodega::addItem);
         new Unidad_controlador().Obtener().stream().forEach(cboUnidad::addItem);
@@ -952,31 +882,27 @@ public class frmNuevoProducto extends javax.swing.JDialog {
             cboCategoria.getModel().setSelectedItem(inventario.getCategoria());
             cboBodega.getModel().setSelectedItem(inventario.getBodega());
             cboUnidad.getModel().setSelectedItem(inventario.getUnidad());
-            jdcVencimiento.setDate(new Date(inventario.getVencimiento().getTime()));
+            if (inventario.getVencimiento() != null) {
+                jdcVencimiento.setDate(new Date(inventario.getVencimiento().getTime()));
+            }
             txtStockMin.setText(String.valueOf(inventario.getStockMin()));
             txtStockMax.setText(String.valueOf(inventario.getStockMax()));
-            txtPrecio1.setText(inventario.getPrecio().get(0).getCantidad().toString());
-            txtPrecio2.setText(inventario.getPrecio().get(1).getCantidad().toString());
-            txtPrecio3.setText(inventario.getPrecio().get(2).getCantidad().toString());
-            txtMayoreo1.setText(inventario.getPrecio().get(3).getCantidad().toString());
-            txtMayoreo2.setText(inventario.getPrecio().get(4).getCantidad().toString());
-            txtMayoreo3.setText(inventario.getPrecio().get(5).getCantidad().toString());
-            setImagen(inventario.getImagen().getUrl());
-            imagenURL = inventario.getImagen().getUrl();
+            // Los productos importados de Excel pueden tener menos de seis precios.
+            JTextField[] campos = {txtPrecio1, txtPrecio2, txtPrecio3, txtMayoreo1, txtMayoreo2, txtMayoreo3};
+            List<Precio> precios = inventario.getPrecio() == null ? List.of() : inventario.getPrecio();
+            for (int i = 0; i < campos.length; i++) {
+                campos[i].setText(i < precios.size() ? precios.get(i).getCantidad().toPlainString() : "");
+            }
+            if (inventario.getImagen() != null && inventario.getImagen().getUrl() != null && !inventario.getImagen().getUrl().isBlank()) {
+                setImagen(inventario.getImagen().getUrl());
+                imagenURL = inventario.getImagen().getUrl();
+            }
             DefaultTableModel modelo = (DefaultTableModel) jtCompatibles.getModel();
-            inventario.getCompatibles().stream().forEach(datos -> {
-                if (datos.isEstado()) {
-                    Object[] nuevaFila = {
-                        datos,
-                        datos.getBodega(),
-                        datos.getStock(),
-                        datos.getPrecio().get(3),
-                        false
-                    };
-                    modelo.addRow(nuevaFila);
-                }
-            });
-            jtCompatibles.setModel(modelo);
+            if (inventario.getCompatibles() != null) {
+                inventario.getCompatibles().stream().filter(Inventario::isEstado).forEach(datos -> modelo.addRow(new Object[]{
+                    datos, datos.getBodega(), datos.getStock(),
+                    datos.getPrecio() == null || datos.getPrecio().isEmpty() ? "" : datos.getPrecio().get(0).getCantidad()}));
+            }
         } else {
             inventario = new Inventario();
         }
@@ -996,13 +922,9 @@ public class frmNuevoProducto extends javax.swing.JDialog {
         frm.setVisible(true);
         if (!frm.isVisible() && frm.getInv_seleccion().getId() != 0) {
             DefaultTableModel modelo = (DefaultTableModel) jtCompatibles.getModel();
-            Object[] nuevaFila = {
-                frm.getInv_seleccion(),
-                frm.getInv_seleccion().getBodega(),
-                frm.getInv_seleccion().getStock(),
-                frm.getInv_seleccion().getPrecio().get(3),
-                false
-            };
+            Inventario c = frm.getInv_seleccion();
+            Object[] nuevaFila = {c, c.getBodega(), c.getStock(),
+                c.getPrecio() == null || c.getPrecio().isEmpty() ? "" : c.getPrecio().get(0).getCantidad()};
             modelo.addRow(nuevaFila);
             jtCompatibles.setModel(modelo);
         }
@@ -1018,17 +940,9 @@ public class frmNuevoProducto extends javax.swing.JDialog {
     }//GEN-LAST:event_jtCompatiblesMouseClicked
 
     private void btnQuitarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnQuitarActionPerformed
-        // TODO add your handling code here:
         int fila = jtCompatibles.getSelectedRow();
         if (fila > -1) {
-            if (editar) {
-                inventario.getCompatibles().get(inventario.getCompatibles().indexOf((Inventario) jtCompatibles.getValueAt(fila, 0))).setEstado(false);
-            } else {
-                inventario.getCompatibles().remove(inventario.getCompatibles().indexOf((Inventario) jtCompatibles.getValueAt(fila, 0)));
-            }
-            DefaultTableModel modelo = (DefaultTableModel) jtCompatibles.getModel();
-            modelo.removeRow(fila);
-            jtCompatibles.setModel(modelo);
+            ((DefaultTableModel) jtCompatibles.getModel()).removeRow(jtCompatibles.convertRowIndexToModel(fila));
         } else {
             JOptionPane.showMessageDialog(this, "Selecciona primero", new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
         }
@@ -1081,6 +995,182 @@ public class frmNuevoProducto extends javax.swing.JDialog {
 
     public Inventario getInventario() {
         return inventario;
+    }
+
+    // ------------------------------------------------------------------ datos de farmacia (2026)
+
+    final JTextField txtCodigoInterno = new JTextField(12);
+    final JTextField txtCodigoBarras = new JTextField(18);
+    final JTextField txtPrincipioActivo = new JTextField(28);
+    final javax.swing.JCheckBox chkReceta = new javax.swing.JCheckBox("Se vende con receta médica (la venta pide los datos de la receta)");
+    private boolean guardado;
+
+    /** true si se guardó el producto (nuevo o editado). */
+    public boolean isGuardado() {
+        return guardado;
+    }
+
+    /** Pestaña "Farmacia": código interno, código de barras, principio activo y receta. Teclas F12 y Esc. */
+    private void configurarFarmacia() {
+        txtProducto.setName("txtProducto");
+        txtDescripcion.setName("txtDescripcion");
+        txtStockMin.setName("txtStockMin");
+        txtStockMax.setName("txtStockMax");
+        txtPrecio1.setName("txtPrecio1");
+        cboCategoria.setName("cboCategoria");
+        cboBodega.setName("cboBodega");
+        cboUnidad.setName("cboUnidad");
+        txtCodigoInterno.setName("txtCodigoInterno");
+        txtCodigoBarras.setName("txtCodigoBarras");
+        txtPrincipioActivo.setName("txtPrincipioActivo");
+        chkReceta.setName("chkReceta");
+        txtCodigoInterno.setToolTipText("Vacío: se asigna solo (inicial del nombre y un número)");
+        txtCodigoBarras.setToolTipText("Escanee el código del empaque con el lector (o escríbalo)");
+        txtPrincipioActivo.setToolTipText("Sustancia del medicamento, por ejemplo Ibuprofeno: sirve para ofrecer sustitutos");
+        // El lector de códigos termina con Enter: no debe cerrar ni guardar la ventana.
+        txtCodigoBarras.addActionListener(e -> txtPrincipioActivo.requestFocusInWindow());
+        javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridBagLayout());
+        p.setName("pnlFarmacia");
+        java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();
+        c.insets = new java.awt.Insets(6, 10, 6, 10);
+        c.anchor = java.awt.GridBagConstraints.WEST;
+        Object[][] filas = {
+            {"Código interno:", txtCodigoInterno, "Vacío = automático"},
+            {"Código de barras:", txtCodigoBarras, "Escanee el empaque"},
+            {"Principio activo:", txtPrincipioActivo, "Para buscar genéricos y sustitutos"}};
+        for (int i = 0; i < filas.length; i++) {
+            c.gridy = i;
+            c.gridx = 0;
+            p.add(new javax.swing.JLabel((String) filas[i][0]), c);
+            c.gridx = 1;
+            p.add((java.awt.Component) filas[i][1], c);
+            c.gridx = 2;
+            javax.swing.JLabel ayuda = new javax.swing.JLabel((String) filas[i][2]);
+            ayuda.setForeground(java.awt.Color.GRAY);
+            p.add(ayuda, c);
+        }
+        c.gridy = filas.length;
+        c.gridx = 1;
+        c.gridwidth = 2;
+        p.add(chkReceta, c);
+        c.gridy++;
+        c.weighty = 1;
+        p.add(new javax.swing.JLabel(" "), c);
+        jTabbedPane1.insertTab("Farmacia", null, p, "Código de barras, principio activo y receta", 1);
+        Atajos.tecla(getRootPane(), "F12", () -> btnGuardar.doClick());
+        Atajos.escapeCierra(this, () -> setVisible(false));
+        btnGuardar.setToolTipText("Guardar (F12)");
+        btnCancelar.setToolTipText("Cerrar sin guardar (Esc)");
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowOpened(java.awt.event.WindowEvent e) {
+                if (isEditar() && inventario != null && inventario.getArticulo() != null) {
+                    txtCodigoInterno.setText(inventario.getCodigoInterno() == null ? "" : inventario.getCodigoInterno());
+                    txtCodigoBarras.setText(inventario.getCodigoBarras() == null ? "" : inventario.getCodigoBarras());
+                    txtPrincipioActivo.setText(inventario.getArticulo().getPrincipioActivo() == null ? ""
+                            : inventario.getArticulo().getPrincipioActivo());
+                    chkReceta.setSelected(inventario.getArticulo().isRequiereReceta());
+                }
+                txtProducto.requestFocusInWindow();
+            }
+        });
+    }
+
+    /** Número de un campo (vacío = valor por defecto); null y aviso si no es válido. */
+    private BigDecimal numero(JTextField t, String nombre, BigDecimal porDefecto) {
+        String s = t.getText().trim().replace(',', '.');
+        if (s.isEmpty()) {
+            return porDefecto;
+        }
+        try {
+            return new BigDecimal(s);
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Escriba un número válido en " + nombre, getTitle(), JOptionPane.WARNING_MESSAGE);
+            t.requestFocusInWindow();
+            return null;
+        }
+    }
+
+    /** Arma el producto con lo escrito y lo guarda con guardarproducto(). */
+    private void guardar() {
+        if (txtProducto.getText().isBlank()) {
+            JOptionPane.showMessageDialog(this, "Escriba el nombre del producto", getTitle(), JOptionPane.WARNING_MESSAGE);
+            jTabbedPane1.setSelectedIndex(0);
+            txtProducto.requestFocusInWindow();
+            return;
+        }
+        BigDecimal min = numero(txtStockMin, "el mínimo", BigDecimal.ZERO);
+        BigDecimal max = min == null ? null : numero(txtStockMax, "el máximo", BigDecimal.ZERO);
+        BigDecimal p1 = max == null ? null : numero(txtPrecio1, "el precio de venta 1", null);
+        if (p1 == null) {
+            if (max != null) {
+                JOptionPane.showMessageDialog(this, "Escriba el precio de venta", getTitle(), JOptionPane.WARNING_MESSAGE);
+                jTabbedPane1.setSelectedComponent(jPanel6);
+                txtPrecio1.requestFocusInWindow();
+            }
+            return;
+        }
+        JTextField[] campos = {txtPrecio1, txtPrecio2, txtPrecio3, txtMayoreo1, txtMayoreo2, txtMayoreo3};
+        String[] tipos = {"Venta 1", "Venta 2", "Venta Caja", "Mayoreo 1", "Mayoreo 2", "Mayoreo Caja"};
+        List<Precio> precios = new ArrayList<>();
+        List<Precio> actuales = isEditar() && inventario.getPrecio() != null ? inventario.getPrecio() : List.of();
+        for (int i = 0; i < campos.length; i++) {
+            // Un precio vacío toma el precio de venta 1 (así ninguna opción de precio queda en cero).
+            BigDecimal v = numero(campos[i], "el precio " + tipos[i], p1);
+            if (v == null) {
+                jTabbedPane1.setSelectedComponent(jPanel6);
+                return;
+            }
+            Precio p = new Precio(i < actuales.size() ? actuales.get(i).getId() : 0, v.setScale(2, RoundingMode.HALF_UP),
+                    i < actuales.size() && actuales.get(i).getTipo() != null ? actuales.get(i).getTipo() : tipos[i], true);
+            precios.add(p);
+        }
+        Inventario inv = new Inventario();
+        inv.setId(isEditar() ? inventario.getId() : 0);
+        Articulo art = new Articulo(isEditar() ? inventario.getArticulo().getId() : 0, txtProducto.getText().trim(),
+                txtDescripcion.getText().trim(), true);
+        art.setPrincipioActivo(txtPrincipioActivo.getText().trim());
+        art.setRequiereReceta(chkReceta.isSelected());
+        inv.setArticulo(art);
+        inv.setCategoria((Categoria) cboCategoria.getSelectedItem());
+        inv.setBodega((Bodega) cboBodega.getSelectedItem());
+        inv.setUnidad((Unidad) cboUnidad.getSelectedItem());
+        inv.setStockMin(min.intValue());
+        inv.setStockMax(max.intValue());
+        if (jdcVencimiento.getDate() != null) {
+            inv.setVencimiento(jdcVencimiento.getDate());
+        }
+        inv.setCodigoInterno(txtCodigoInterno.getText().trim());
+        inv.setCodigoBarras(txtCodigoBarras.getText().trim());
+        inv.setPrecio(precios);
+        String url = "";
+        if (imagenURL != null && !imagenURL.isBlank()) {
+            boolean igual = isEditar() && inventario.getImagen() != null && imagenURL.equals(inventario.getImagen().getUrl());
+            try {
+                url = igual ? imagenURL : CopiarImagen();
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this, "No se pudo copiar la imagen: " + ex.getMessage(), getTitle(), JOptionPane.WARNING_MESSAGE);
+                url = imagenURL;
+            }
+        }
+        inv.setImagen(new Imagen(0, url));
+        List<Inventario> compatibles = new ArrayList<>();
+        for (int i = 0; i < jtCompatibles.getRowCount(); i++) {
+            if (jtCompatibles.getValueAt(i, 0) instanceof Inventario c) {
+                c.setEstado(true);
+                compatibles.add(c);
+            }
+        }
+        inv.setCompatibles(compatibles);
+        int empleado = frmMenu.usuarioActual == null || frmMenu.usuarioActual.getEmpleado() == null ? 0
+                : frmMenu.usuarioActual.getEmpleado().getId();
+        if (new modelo.Inventario_modelo().Guardar(this, inv, empleado) != 0) {
+            guardado = true;
+            inventario = new Inventario_controlador().Obtener(inv);
+            JOptionPane.showMessageDialog(this, "Se guardó " + inv.getArticulo() + " con el código " + inv.getCodigoInterno(),
+                    getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            setVisible(false);
+        }
     }
 
     public void setInventario(Inventario inventario) {

@@ -31,6 +31,9 @@ public class Articulo_modelo {
                         articulo.setNombre(resultado.getString("prod"));
                         articulo.setDescripcion(resultado.getString("descrip"));
                         articulo.setEstado(resultado.getBoolean("estado"));
+                        // Columnas de 2026.13: con una base sin actualizar quedan vacías.
+                        articulo.setPrincipioActivo(Consulta.columna(resultado, "pactivo", String.class));
+                        articulo.setRequiereReceta(Boolean.TRUE.equals(Consulta.columna(resultado, "receta", Boolean.class)));
                     }
                 }
             }

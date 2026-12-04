@@ -7,7 +7,7 @@ public final class Version {
      * Versión de las funciones de la base de datos que necesita esta aplicación: la función
      * versionbd() del script de mejoras devuelve el mismo texto cuando el script está al día.
      */
-    public static final String BASE_DATOS = "2026.12";
+    public static final String BASE_DATOS = "2026.13";
 
     private Version() {
     }

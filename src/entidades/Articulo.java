@@ -14,6 +14,26 @@ public class Articulo {
     private String _nombre;
     private String _descripcion;
     private boolean _estado;
+    private String _principioActivo;
+    private boolean _requiereReceta;
+
+    /** Principio activo (sustancia), para buscar genéricos y sustitutos. */
+    public String getPrincipioActivo() {
+        return _principioActivo;
+    }
+
+    public void setPrincipioActivo(String principioActivo) {
+        this._principioActivo = principioActivo;
+    }
+
+    /** Se vende solo con receta médica: la venta pide los datos de la receta. */
+    public boolean isRequiereReceta() {
+        return _requiereReceta;
+    }
+
+    public void setRequiereReceta(boolean requiereReceta) {
+        this._requiereReceta = requiereReceta;
+    }
 
     public int getId() {
         return _id;

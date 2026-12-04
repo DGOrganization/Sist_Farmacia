@@ -72,7 +72,7 @@ public class frmAgregarProducto extends javax.swing.JDialog {
         });
         Atajos.tecla(getRootPane(), "F2", () -> btnNuevo.doClick());
         Atajos.tecla(getRootPane(), "F3", () -> btnEditar.doClick());
-        txtBusqueda.setToolTipText("Nombre, categoría o código. Flechas: moverse · Enter o doble clic: elegir · Esc: cerrar");
+        txtBusqueda.setToolTipText("Nombre, categoría, código, código de barras o principio activo. Flechas: moverse · Enter o doble clic: elegir · Esc: cerrar");
         jtInventario.setToolTipText("Doble clic o Enter para elegir el producto");
         setTitle((getTitle() == null || getTitle().isBlank() ? "Buscar producto" : getTitle())
                 + "  —  Enter o doble clic: elegir · Esc: cerrar · F2: nuevo · F3: editar");
@@ -92,13 +92,17 @@ public class frmAgregarProducto extends javax.swing.JDialog {
         SeleccionarInventario();
     }
 
+    /** Nombre (con la categoría), código interno, código de barras exacto o principio activo. */
     private boolean coincide(Inventario datos, String texto) {
+        String pa = datos.getArticulo() == null ? null : datos.getArticulo().getPrincipioActivo();
         return datos.toString().toUpperCase().contains(texto)
-                || (datos.getCodigoInterno() != null && datos.getCodigoInterno().toUpperCase().contains(texto));
+                || (datos.getCodigoInterno() != null && datos.getCodigoInterno().toUpperCase().contains(texto))
+                || (datos.getCodigoBarras() != null && datos.getCodigoBarras().equalsIgnoreCase(texto))
+                || (pa != null && Ui.normalizar(pa).contains(Ui.normalizar(texto)));
     }
 
     private void cargarDatos(List<Inventario> lista) {
-        String[] columnas = {"Producto", "Descripcion", "Existencia", "Precio", "Bodega", "Código"};
+        String[] columnas = {"Producto", "Descripcion", "Existencia", "Precio", "Bodega", "Código", "Principio activo"};
         Validaciones.reiniciarJTable(jtInventario);
         DefaultTableModel modelo = new DefaultTableModelImpl();
         modelo.setColumnIdentifiers(columnas);
@@ -109,7 +113,9 @@ public class frmAgregarProducto extends javax.swing.JDialog {
                 datos.getStock(),
                 datos.getPrecio().get(0).getCantidad(),
                 datos.getBodega(),
-                datos.getCodigoInterno()
+                datos.getCodigoInterno(),
+                datos.getArticulo().getPrincipioActivo() == null ? "" : datos.getArticulo().getPrincipioActivo()
+                + (datos.getArticulo().isRequiereReceta() ? "  (receta)" : "")
             };
             if (datos.isEstado() && datos.getId() != inv_seleccion.getId()) {
                 //if(datos.getStock().compareTo(BigDecimal.ZERO) > 0){                    
@@ -404,48 +410,38 @@ public class frmAgregarProducto extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnNuevoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnNuevoActionPerformed
-        // TODO add your handling code here:
         Frame f = JOptionPane.getFrameForComponent(this);
         frmNuevoProducto frm = new frmNuevoProducto((JFrame) f, true);
         frm.setLocationRelativeTo(null);
         frm.setVisible(true);
-        if (!frm.isVisible()) {
-            if (frm.getInventario().equals(new Inventario())) {
-                inventarioList.add(frm.getInventario());
-                Collections.sort(inventarioList, (Inventario inv1, Inventario inv2) -> {
-                    return inv1.toString().compareTo(inv2.toString());
-                });
-                cargarDatos(inventarioList);
-            }
-            frm.dispose();
+        if (frm.isGuardado()) {
+            // Se recarga la lista y se muestra el producto nuevo, listo para elegirlo con Enter.
+            inventarioList = controlador.Obtener();
+            txtBusqueda.setText(frm.getInventario().getCodigoInterno());
+            buscarTXT();
+            txtBusqueda.requestFocusInWindow();
         }
+        frm.dispose();
     }//GEN-LAST:event_btnNuevoActionPerformed
 
     private void btnEditarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditarActionPerformed
-        // TODO add your handling code here:
         int fila = jtInventario.getSelectedRow();
+        if (fila < 0 || !(jtInventario.getValueAt(fila, 0) instanceof Inventario)) {
+            JOptionPane.showMessageDialog(this, "Selecciona un producto primero.", new Gestionar().Leer("Empresa", "nombre"),
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         Frame f = JOptionPane.getFrameForComponent(this);
         frmNuevoProducto frm = new frmNuevoProducto((JFrame) f, true);
-        if (fila > -1) {
-            frm.setLocationRelativeTo(null);
-            if (jtInventario.getValueAt(fila, 0) instanceof Inventario) {
-                frm.setInventario(inventarioList.get(inventarioList.indexOf(jtInventario.getValueAt(fila, 0))));
-                frm.setEditar(true);
-                frm.setVisible(true);
-                if (!frm.isVisible()) {
-                    inventarioList.add(frm.getInventario());
-                    cargarDatos(inventarioList);
-                    frm.dispose();
-                }
-            }
-        } else {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Selecciona un producto primero.",
-                    new Gestionar().Leer("Empresa", "nombre"),
-                    JOptionPane.WARNING_MESSAGE
-            );
+        frm.setLocationRelativeTo(null);
+        frm.setInventario(controlador.Obtener((Inventario) jtInventario.getValueAt(fila, 0)));
+        frm.setEditar(true);
+        frm.setVisible(true);
+        if (frm.isGuardado()) {
+            inventarioList = controlador.Obtener();
+            buscarTXT();
         }
+        frm.dispose();
     }//GEN-LAST:event_btnEditarActionPerformed
 
     private void btnSeleccionarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSeleccionarActionPerformed

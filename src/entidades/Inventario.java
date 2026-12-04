@@ -28,7 +28,22 @@ public class Inventario {
     private Imagen _imagen;
     private List<Inventario> _compatibles;
     private String _codigoInterno;
+    private String _codigoBarras;
     private boolean _estado;
+
+    /** Código de barras del empaque (distinto del código interno); null si no tiene. */
+    public String getCodigoBarras() {
+        return _codigoBarras;
+    }
+
+    public void setCodigoBarras(String codigoBarras) {
+        this._codigoBarras = codigoBarras;
+    }
+
+    /** El producto se vende con receta médica (dato del artículo). */
+    public boolean requiereReceta() {
+        return _articulo != null && _articulo.isRequiereReceta();
+    }
 
     public int getId() {
         return _id;

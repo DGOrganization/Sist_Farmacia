@@ -41,7 +41,10 @@ agregar cajas nuevas (por ejemplo, una por cada computadora de la farmacia).</p>
 <p>Registro de datos personales, teléfonos y dirección (departamento, municipio y distrito). Para emitir
 <b>Crédito Fiscal</b> el cliente necesita NRC, NIT y giro.</p>
 <h3>Artículos</h3>
-<p>Productos, su categoría, unidad, bodega, existencia mínima y precios de venta.</p>
+<p>Productos, su categoría, unidad, bodega, existencia mínima y precios de venta. En la pestaña <b>Farmacia</b> del
+producto se escriben el <b>código interno</b> (si se deja vacío se genera solo), el <b>código de barras</b> del
+empaque (el que lee el escáner; no puede ser de otro producto), el <b>principio activo</b> (por ejemplo
+<i>Ibuprofeno</i>) y si <b>requiere receta médica</b>. F12 guarda y Esc cierra.</p>
 <h3>Compras</h3>
 <p>Registre la factura del proveedor y los productos recibidos con su costo. Si el producto tiene
 <b>lote y vencimiento</b>, escríbalos en la fila: el sistema lleva la existencia de cada lote y vende primero el
@@ -50,7 +53,21 @@ que vence antes. Una compra se puede anular desde <i>Consultas &gt; Compras</i> 
 <p>Busque los productos, indique la cantidad y cobre. El documento puede ser Ticket, Factura o Crédito Fiscal;
 sin cliente se vende a <i>Consumidor final</i>. El sistema no permite vender más de lo que hay en existencia.
 La caja debe estar abierta. Lo más rápido es escribir (o escanear) el código en el campo <b>Código</b> y pulsar
-Enter; vea <a href="#teclas">Teclas rápidas</a>.</p>
+Enter: sirve el código interno o el código de barras; vea <a href="#teclas">Teclas rápidas</a>.</p>
+<ul>
+<li><b>Sin existencia:</b> si el producto se agotó, se muestran los <b>sustitutos</b> que sí hay: el mismo producto
+en otra bodega, los compatibles y los del mismo principio activo. Doble clic o Enter agrega el elegido.
+La búsqueda de productos también encuentra por principio activo.</li>
+<li><b>Ventas en espera (F8 / F9):</b> si el cliente fue por otro producto, F8 guarda la venta con una nota y deja la
+pantalla libre para atender a otro. F9 muestra las ventas en espera de la caja para recuperarla (con sus precios y
+descuentos) o descartarla. Arriba a la derecha se ve cuántas hay.</li>
+<li><b>Receta médica:</b> si la venta tiene un producto que requiere receta, al cobrar se piden el médico y el paciente
+(obligatorios), el número de la junta (JVPM), el número de receta, el DUI y la fecha. Quedan en
+<i>Reportes &gt; Recetas</i>.</li>
+<li><b>Cobro rápido:</b> en el cobro, los botones <b>Exacto</b>, el siguiente dólar entero y los billetes de $5, $10,
+$20, $50 y $100 (teclas F1 a F7) ponen lo que entrega el cliente y muestran el cambio; Enter registra.</li>
+<li><b>Reimprimir (F11):</b> vuelve a imprimir o muestra la copia del último comprobante de la caja.</li>
+</ul>
 <h3>Inventario Inicial</h3>
 <p>Conteo físico: escriba lo que hay en estantería y el sistema registra la diferencia como ajuste.</p>
 <h3>Caja</h3>
@@ -71,6 +88,10 @@ devoluciones, ajustes, traslados, importaciones) con la existencia después de c
 <tr><td><b>Alertas de Inventario</b></td><td>Productos vencidos, por vencer, agotados o bajo el mínimo. Un aviso en la
 barra de menús indica cuántas alertas hay.</td></tr>
 <tr><td><b>Lotes y Vencimientos</b></td><td>Existencia de cada lote, su vencimiento y a quién se vendió.</td></tr>
+<tr><td><b>Resumen del Día</b></td><td>Pantalla de inicio que se abre al entrar: ventas de hoy contra ayer,
+comprobantes, la caja abierta, alertas de inventario, ventas en espera, pedido sugerido, recetas del día, un gráfico de
+las ventas de los últimos 7 días y lo más vendido. Clic en una tarjeta abre la pantalla correspondiente; F5
+actualiza.</td></tr>
 </table>
 
 <a name="procesos"></a>
@@ -82,6 +103,10 @@ para deshacer.</td></tr>
 importar se muestra una vista previa de lo que cambiará antes de aplicarlo.</td></tr>
 <tr><td><b>Ajustar Categorías</b></td><td>Mover productos de una categoría a otra.</td></tr>
 <tr><td><b>Traslado entre Bodegas</b></td><td>Pasar existencias de una bodega a otra (los lotes viajan con el producto).</td></tr>
+<tr><td><b>Pedido Sugerido</b></td><td>Productos que llegaron al mínimo o que no alcanzan para los próximos días al
+ritmo de venta reciente (se eligen los días de venta a considerar y los días a cubrir). Muestra la cantidad
+sugerida, el último proveedor y el último costo; la columna <b>Pedir</b> se puede cambiar. Filtre por bodega o
+proveedor y exporte a Excel o imprima el pedido.</td></tr>
 </table>
 
 <a name="reportes"></a>
@@ -100,6 +125,8 @@ contado y diferencia.</td></tr>
 <tr><td><b>Bodegas y Costos</b></td><td>Existencias valoradas al último costo de compra y al precio de venta.</td></tr>
 <tr><td><b>Lista de Precios</b></td><td>Precios de venta por categoría y bodega.</td></tr>
 <tr><td><b>Clientes / Proveedores</b></td><td>Datos de contacto y cuánto compraron o se les compró en el período.</td></tr>
+<tr><td><b>Recetas</b></td><td>Ventas de productos con receta: paciente, DUI, médico, JVPM, número y fecha de la
+receta, producto, cantidad y vendedor.</td></tr>
 </table>
 
 <a name="configuracion"></a>
@@ -132,9 +159,11 @@ Las anulaciones y devoluciones regresan la cantidad al mismo lote del que salió
 <tr><td>F2 / F3</td><td>Buscar producto / elegir cliente</td></tr>
 <tr><td>F4 / F5 / F6</td><td>Cantidad / precio / descuento del producto seleccionado (o del último agregado)</td></tr>
 <tr><td>F7</td><td>Cambiar el documento: Ticket, Factura, Crédito Fiscal</td></tr>
+<tr><td>F8 / F9</td><td>Poner la venta en espera / recuperar una venta en espera</td></tr>
+<tr><td>F11</td><td>Reimprimir el último comprobante</td></tr>
 <tr><td>+ / -</td><td>En la tabla: suma o resta una unidad</td></tr>
 <tr><td>Supr</td><td>En la tabla: quita el producto</td></tr>
-<tr><td>F12</td><td>Cobrar. Escriba lo que entrega el cliente y pulse Enter (o F12); Esc cancela el cobro</td></tr>
+<tr><td>F12</td><td>Cobrar. Escriba lo que entrega el cliente (o use F1 Exacto, F2 siguiente dólar, F3 a F7 billetes de $5 a $100) y pulse Enter (o F12); Esc cancela el cobro</td></tr>
 <tr><td>Esc</td><td>Vuelve al campo Código</td></tr>
 <tr><td colspan="2"><b>Búsquedas de producto, cliente y proveedor</b></td></tr>
 <tr><td>Enter o doble clic</td><td>Elige la fila; Enter en el campo de búsqueda elige la primera</td></tr>
@@ -150,6 +179,7 @@ Las anulaciones y devoluciones regresan la cantidad al mismo lote del que salió
 <tr><td>Ctrl+Mayús+D, R</td><td>Consultas de ventas y de compras</td></tr>
 <tr><td>Ctrl+Mayús+A, L, M</td><td>Artículos, Clientes, Movimientos</td></tr>
 <tr><td>Ctrl+Mayús+E, O</td><td>Alertas de inventario, Lotes y vencimientos</td></tr>
+<tr><td>Ctrl+Mayús+H, P</td><td>Resumen del día, Pedido sugerido</td></tr>
 <tr><td>F1</td><td>Este manual</td></tr>
 </table>
 

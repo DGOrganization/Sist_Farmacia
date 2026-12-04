@@ -32,7 +32,8 @@ public class Venta_modelo {
         boolean exito = false;
         try (
             java.sql.Connection conn = new Conexion().getConnection();
-            CallableStatement cmd = conn.prepareCall("{ call registrarventa(?,?,?,?,?,?,?,?,?,?,?,?) }")){
+            CallableStatement cmd = conn.prepareCall(pVenta.getReceta() == null
+                    ? "{ call registrarventa(?,?,?,?,?,?,?,?,?,?,?,?) }" : "{ call registrarventa(?,?,?,?,?,?,?,?,?,?,?,?,?::json) }")){
             cmd.setInt(1, pVenta.getCliente().getId());
             cmd.setInt(2, pVenta.getEmpleado().getId());
             cmd.setBigDecimal(3, pVenta.getTotal());
@@ -75,6 +76,9 @@ public class Venta_modelo {
             cmd.setLong(11, pVenta.getTipo().getId());
             // La venta queda en el turno abierto de la caja de este equipo.
             cmd.setInt(12, configuracion.Terminal.getCaja());
+            if (pVenta.getReceta() != null) {
+                cmd.setString(13, pVenta.getReceta().toString());
+            }
             try (ResultSet r = cmd.executeQuery()) {
                 if (r.next()) {
                     pVenta.setId(r.getLong(1));
@@ -105,28 +109,7 @@ public class Venta_modelo {
             if (cmd.execute()) {
                 try(ResultSet resultado = cmd.getResultSet()){
                 while (resultado.next()) {
-                    Venta venta = new Venta();
-                    venta.setId(resultado.getLong("cod"));
-                    // Sin cliente = venta a consumidor final.
-                    Cliente cliente = resultado.getObject("cliente") == null ? new Cliente()
-                            : new Cliente_controlador().Obtener(new Cliente(resultado.getInt("cliente")));
-                    if (resultado.getInt("tipo") == 3) {
-                        new Cliente_modelo().CargarDatosFiscales(cliente);
-                    }
-                    venta.setCliente(cliente);
-                    venta.setEmpleado(new Empleado_modelo().ListarEmpleado(new Empleado(resultado.getInt("empleado"))));
-                    venta.setTotal(resultado.getBigDecimal("tot"));
-                    venta.setCambio(resultado.getBigDecimal("camb"));
-                    venta.setObservacion(resultado.getObject("comentario") == null ? "No hay observaciones" : resultado.getString("comentario"));
-                    venta.setLetras(resultado.getString("ltr"));
-                    venta.setSubtotal(resultado.getBigDecimal("subtot"));
-                    venta.setIva(resultado.getBigDecimal("iva"));
-                    venta.setNFactura(resultado.getObject("nfact") == null ? "Ticket" : resultado.getString("nfact"));
-                    venta.setFecha(resultado.getTimestamp("fecha"));
-                    venta.setTipo(new Tipo_Venta_modelo().ListarTipoVenta(new Tipo_Venta(resultado.getInt("tipo"))));
-                    venta.setEstado(resultado.getBoolean("estado"));
-                    venta.setDetalle(new DetalleVenta_modelo().ObtenerDetalleVenta(venta));
-                    lista.add(venta);
+                    lista.add(leer(resultado));
                 }
                 }
             }
@@ -142,6 +125,52 @@ public class Venta_modelo {
         return lista;
     }
     
+    /** Una venta de obtenerventas() con su cliente, empleado, tipo y detalle. */
+    private Venta leer(ResultSet resultado) throws SQLException {
+        Venta venta = new Venta();
+        venta.setId(resultado.getLong("cod"));
+        // Sin cliente = venta a consumidor final.
+        Cliente cliente = resultado.getObject("cliente") == null ? new Cliente()
+                : new Cliente_controlador().Obtener(new Cliente(resultado.getInt("cliente")));
+        if (resultado.getInt("tipo") == 3) {
+            new Cliente_modelo().CargarDatosFiscales(cliente);
+        }
+        venta.setCliente(cliente);
+        venta.setEmpleado(new Empleado_modelo().ListarEmpleado(new Empleado(resultado.getInt("empleado"))));
+        venta.setTotal(resultado.getBigDecimal("tot"));
+        venta.setCambio(resultado.getBigDecimal("camb"));
+        venta.setObservacion(resultado.getObject("comentario") == null ? "No hay observaciones" : resultado.getString("comentario"));
+        venta.setLetras(resultado.getString("ltr"));
+        venta.setSubtotal(resultado.getBigDecimal("subtot"));
+        venta.setIva(resultado.getBigDecimal("iva"));
+        venta.setNFactura(resultado.getObject("nfact") == null ? "Ticket" : resultado.getString("nfact"));
+        venta.setFecha(resultado.getTimestamp("fecha"));
+        venta.setTipo(new Tipo_Venta_modelo().ListarTipoVenta(new Tipo_Venta(resultado.getInt("tipo"))));
+        venta.setEstado(resultado.getBoolean("estado"));
+        venta.setDetalle(new DetalleVenta_modelo().ObtenerDetalleVenta(venta));
+        return venta;
+    }
+
+    /** Una venta por su código (para reimprimirla), o null. */
+    public Venta ObtenerVenta(long id) {
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement("SELECT * FROM obtenerventas() WHERE cod = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet r = ps.executeQuery()) {
+                return r.next() ? leer(r) : null;
+            }
+        } catch (SQLException ex) {
+            Errores.mostrar(null, ex);
+            return null;
+        }
+    }
+
+    /** Última venta vigente registrada en la caja (0 si no hay). */
+    public long UltimaVenta(int caja) throws SQLException {
+        Object v = Consulta.valor("SELECT ultimaventa(?::int)", caja > 0 ? caja : null);
+        return v == null ? 0 : ((Number) v).longValue();
+    }
+
     public boolean Anular(Venta pVenta) {
         boolean exito = false;
         try (

@@ -52,6 +52,7 @@ public class frmMenu extends javax.swing.JFrame {
         mostrarCaja();
         avisarBaseDesactualizada();
         RespaldoAutomatico.iniciar();
+        mostrarResumenAlEntrar();
     }
 
     /**
@@ -963,6 +964,9 @@ public class frmMenu extends javax.swing.JFrame {
     final javax.swing.JMenuItem miRespaldo = new javax.swing.JMenuItem("Respaldo de Datos");
     final javax.swing.JMenuItem miBaseDatos = new javax.swing.JMenuItem("Base de Datos");
     final javax.swing.JMenuItem miLotes = new javax.swing.JMenuItem("Lotes y Vencimientos");
+    final javax.swing.JMenuItem miResumen = new javax.swing.JMenuItem("Resumen del Día");
+    final javax.swing.JMenuItem miPedido = new javax.swing.JMenuItem("Pedido Sugerido");
+    final javax.swing.JMenuItem miRecetas = new javax.swing.JMenuItem("Recetas");
     final javax.swing.JButton btnAlertas = new javax.swing.JButton();
     final javax.swing.JButton btnBaseDatos = new javax.swing.JButton();
     final javax.swing.JLabel lblCaja = new javax.swing.JLabel();
@@ -974,7 +978,8 @@ public class frmMenu extends javax.swing.JFrame {
     private void agregarOpciones2026() {
         java.util.Map<javax.swing.JMenuItem, String> iconos = java.util.Map.of(miAlertas, "inventario16.png",
                 miTraslados, "inventario16.png", miBodegas, "inventario16.png", miRespaldo, "save24.png",
-                miBaseDatos, "config24.png", miLotes, "fecha16.png");
+                miBaseDatos, "config24.png", miLotes, "fecha16.png", miResumen, "inventario16.png", miPedido, "inventario16.png",
+                miRecetas, "print16.png");
         iconos.forEach((item, icono) -> {
             java.net.URL url = getClass().getResource("/Iconos/" + icono);
             if (url != null) {
@@ -989,14 +994,23 @@ public class frmMenu extends javax.swing.JFrame {
         miRespaldo.setName("miRespaldo");
         miBaseDatos.setName("miBaseDatos");
         miLotes.setName("miLotes");
+        miResumen.setName("miResumen");
+        miPedido.setName("miPedido");
+        miRecetas.setName("miRecetas");
         menuConsultas.add(miAlertas, menuConsultas.getPopupMenu().getComponentIndex(jMenuMovimiento) + 1);
         menuConsultas.add(miLotes, menuConsultas.getPopupMenu().getComponentIndex(miAlertas) + 1);
+        menuConsultas.add(miResumen, 0);
         menuProcesos.add(miTraslados, menuProcesos.getPopupMenu().getComponentIndex(jMenuCategorias) + 1);
+        menuProcesos.add(miPedido, menuProcesos.getPopupMenu().getComponentIndex(miTraslados) + 1);
+        menuReportes.add(miRecetas, menuReportes.getPopupMenu().getComponentIndex(jMenuProveedores) + 1);
         menuSistema.add(miBodegas, menuSistema.getPopupMenu().getComponentIndex(jMenuAdCategorias) + 1);
         menuSistema.add(miRespaldo);
         menuSistema.add(miBaseDatos);
         miAlertas.addActionListener(e -> abrir(new frmAlertas()));
         miLotes.addActionListener(e -> abrir(new frmLotes()));
+        miResumen.addActionListener(e -> abrirResumen());
+        miPedido.addActionListener(e -> abrir(new frmPedidoSugerido()));
+        miRecetas.addActionListener(e -> abrir(new frmReporte("Reporte de recetas", Reportes.RECETAS)));
         miTraslados.addActionListener(e -> abrir(new frmTraslados()));
         miBodegas.addActionListener(e -> abrir(new frmBodegas()));
         miRespaldo.addActionListener(e -> abrir(new frmRespaldo()));
@@ -1057,6 +1071,54 @@ public class frmMenu extends javax.swing.JFrame {
         teclasDelMenu();
     }
 
+    /** Consultas > Resumen del Día (reutiliza la que ya esté abierta). */
+    void abrirResumen() {
+        for (JInternalFrame abierto : desktop.getAllFrames()) {
+            if (abierto instanceof frmResumenDia r && abierto.isVisible()) {
+                r.cargar();
+                try {
+                    r.setSelected(true);
+                } catch (PropertyVetoException ex) {
+                    Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
+                }
+                return;
+            }
+        }
+        abrir(new frmResumenDia(new frmResumenDia.Acciones() {
+            private javax.swing.JMenuItem item(String pantalla) {
+                return switch (pantalla) {
+                    case "caja" -> smCorteCaja;
+                    case "alertas" -> miAlertas;
+                    case "ventas" -> smVentas;
+                    case "pedido" -> miPedido;
+                    case "recetas" -> miRecetas;
+                    default -> null;
+                };
+            }
+
+            @Override
+            public void abrir(String pantalla) {
+                javax.swing.JMenuItem m = item(pantalla);
+                if (m != null && m.isEnabled()) {
+                    m.doClick();
+                }
+            }
+
+            @Override
+            public boolean permitido(String pantalla) {
+                javax.swing.JMenuItem m = item(pantalla);
+                return m != null && m.isEnabled();
+            }
+        }));
+    }
+
+    /** Al entrar se muestra el resumen del día si el usuario tiene esa opción. */
+    private void mostrarResumenAlEntrar() {
+        if (miResumen.isEnabled()) {
+            javax.swing.SwingUtilities.invokeLater(this::abrirResumen);
+        }
+    }
+
     /**
      * Teclas para abrir las pantallas más usadas sin el ratón (se ven a la derecha de cada opción).
      * Ctrl+Mayús no choca con copiar/pegar ni con las teclas F de cada pantalla. Una opción sin
@@ -1069,7 +1131,8 @@ public class frmMenu extends javax.swing.JFrame {
             {smCorteCaja, java.awt.event.KeyEvent.VK_K}, {smConsVentas, java.awt.event.KeyEvent.VK_D},
             {miProducto, java.awt.event.KeyEvent.VK_A}, {smClientes, java.awt.event.KeyEvent.VK_L},
             {jMenuMovimiento, java.awt.event.KeyEvent.VK_M}, {miAlertas, java.awt.event.KeyEvent.VK_E},
-            {miLotes, java.awt.event.KeyEvent.VK_O}, {smConsCompras, java.awt.event.KeyEvent.VK_R}
+            {miLotes, java.awt.event.KeyEvent.VK_O}, {smConsCompras, java.awt.event.KeyEvent.VK_R},
+            {miResumen, java.awt.event.KeyEvent.VK_H}, {miPedido, java.awt.event.KeyEvent.VK_P}
         };
         for (Object[] t : teclas) {
             ((javax.swing.JMenuItem) t[0]).setAccelerator(javax.swing.KeyStroke.getKeyStroke((Integer) t[1], cs));

@@ -121,6 +121,13 @@ public final class Reportes {
             List.of(fh("Fecha"), t("Factura"), t("Proveedor"), e("Productos", false), s("Total"), t("Registró"),
                     t("Estado")), 6, null);
 
+    public static final Vista RECETAS = new Vista("Recetas", "Ventas con receta médica",
+            "SELECT fecha, documento, producto, cantidad, paciente, dui, medico, jvpm, receta, fechareceta, vendedor, estado "
+            + "FROM reporterecetas(?::date, ?::date)",
+            Reportes::periodo, true, false, false, false, true,
+            List.of(fh("Fecha"), t("Documento"), t("Producto"), s("Cantidad"), t("Paciente"), t("DUI"), t("Médico"),
+                    t("JVPM"), t("N° receta"), f("Fecha receta"), t("Vendedor"), t("Estado")), 11, null);
+
     public static final Vista CORTES = new Vista("Cortes de caja", "Reporte de cortes de caja",
             "SELECT turno, caja, apertura, cierre, abrio, cerro, fondo, ventas, devoluciones, entradas, salidas, "
             + "esperado, contado, diferencia, estado FROM reportecortes(?::date, ?::date)",

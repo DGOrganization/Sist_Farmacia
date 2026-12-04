@@ -57,6 +57,7 @@ public class Inventario_modelo {
                         inventario.setImagen(new Imagen_controlador().Obtener(inventario));
                         inventario.setCompatibles(new Compatible_modelo().ListarCompatibles(inventario));
                         inventario.setCodigoInterno(resultado.getString("intcod"));
+                        inventario.setCodigoBarras(Consulta.columna(resultado, "codbarras", String.class));
                         lista.add(inventario);
                     }
                 }
@@ -96,6 +97,7 @@ public class Inventario_modelo {
                         inventario.setImagen(new Imagen_controlador().Obtener(inventario));
                         inventario.setCompatibles(new Compatible_modelo().ListarCompatibles(inventario));
                         inventario.setCodigoInterno(resultado.getString("intcod"));
+                        inventario.setCodigoBarras(Consulta.columna(resultado, "codbarras", String.class));
                     }
                 }
             }
@@ -111,142 +113,102 @@ public class Inventario_modelo {
         return inventario;
     }
 
+    /** Crea el producto con guardarproducto() (sus datos, precios, imagen y compatibles). */
     public boolean Registrar(Inventario pInventario) {
-        boolean exito = false;
-        try (
-                java.sql.Connection conn = new Conexion().getConnection();
-                CallableStatement cmd = conn.prepareCall("{ call registrarinventario(?,?,?,?,?,?,?,?,?,?,?) }")) {
-            if (pInventario.getArticulo().getDescripcion().isEmpty()) {
-                cmd.setNull(2, java.sql.Types.LONGNVARCHAR);
-            } else {
-                cmd.setString(2, pInventario.getArticulo().getDescripcion());
-            }
-            cmd.setInt(3, pInventario.getUnidad().getId());
-            cmd.setInt(4, pInventario.getCategoria().getId());
-            cmd.setInt(5, pInventario.getBodega().getId());
-            if (pInventario.getStockMin() == 0) {
-                cmd.setNull(6, java.sql.Types.INTEGER);
-            } else {
-                cmd.setInt(6, pInventario.getStockMin());
-            }
-            if (pInventario.getStockMax() == 0) {
-                cmd.setNull(7, java.sql.Types.INTEGER);
-            } else {
-                cmd.setInt(7, pInventario.getStockMax());
-            }
-            JSONArray precios = new JSONArray();
-            pInventario.getPrecio().stream().forEach(datos -> {
-                JSONObject precio = new JSONObject();
-                precio.put("cant", datos.getCantidad());
-                precios.put(precio);
-            });
-            PGobject invprecios = new PGobject();
-            invprecios.setType("json");
-            invprecios.setValue(precios.toString());
-            cmd.setObject(9, invprecios);
-            if (pInventario.getImagen().getUrl().isEmpty()) {
-                cmd.setNull(10, java.sql.Types.LONGVARCHAR);
-            } else {
-                cmd.setString(10, pInventario.getImagen().getUrl());
-            }
-            if (pInventario.getCompatibles().isEmpty()) {
-                cmd.setNull(11, java.sql.Types.LONGVARCHAR, "json");
-            } else {
-                JSONArray compatibles = new JSONArray();
-                pInventario.getCompatibles().stream().forEach(datos -> {
-                    JSONObject compatible = new JSONObject();
-                    compatible.put("codcomp", datos.getId());
-                    compatible.put("est", datos.isEstado());
-                    compatibles.put(compatible);
-                });
-                PGobject invcompatible = new PGobject();
-                invcompatible.setType("json");
-                invcompatible.setValue(compatibles.toString());
-                cmd.setObject(11, invcompatible);
-            }
-            exito = cmd.execute();
-        } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre") + " - " + this.getClass().getName(),
-                    JOptionPane.ERROR_MESSAGE
-            );
-        }
-        return exito;
+        return Guardar(null, pInventario, 0) != 0;
     }
 
+    /** Guarda los cambios del producto con guardarproducto(). */
     public boolean Editar(Inventario pInventario) {
-        boolean exito = false;
-        try (
-                java.sql.Connection conn = new Conexion().getConnection();
-                CallableStatement cmd = conn.prepareCall("{ call editarinventario(?,?,?,?,?,?,?,?,?,?,?,?) }")) {
-            cmd.setString(1, pInventario.getArticulo().getNombre());
-            if (pInventario.getArticulo().getDescripcion().isEmpty()) {
-                cmd.setNull(2, java.sql.Types.LONGNVARCHAR);
-            } else {
-                cmd.setString(2, pInventario.getArticulo().getDescripcion());
-            }
-            cmd.setInt(3, pInventario.getUnidad().getId());
-            cmd.setInt(4, pInventario.getCategoria().getId());
-            cmd.setInt(5, pInventario.getBodega().getId());
-            if (pInventario.getStockMin() == 0) {
-                cmd.setNull(6, java.sql.Types.INTEGER);
-            } else {
-                cmd.setInt(6, pInventario.getStockMin());
-            }
-            if (pInventario.getStockMax() == 0) {
-                cmd.setNull(7, java.sql.Types.INTEGER);
-            } else {
-                cmd.setInt(7, pInventario.getStockMax());
-            }
-            cmd.setDate(8, pInventario.getVencimiento());
-            JSONArray precios = new JSONArray();
-            pInventario.getPrecio().stream().forEach(datos -> {
-                JSONObject precio = new JSONObject();
-                precio.put("idp", datos.getId());
-                precio.put("cant", datos.getCantidad().toString());
-                precios.put(precio);
+        return Guardar(null, pInventario, 0) != 0;
+    }
+
+    /**
+     * Crea (id 0) o modifica un producto. Devuelve su código o 0 si la base lo rechazó (el motivo se
+     * muestra al usuario). El producto nuevo queda con su código y código interno asignados.
+     */
+    public int Guardar(java.awt.Component padre, Inventario inv, int empleado) {
+        JSONObject d = new JSONObject();
+        d.put("id", inv.getId());
+        d.put("nombre", inv.getArticulo().getNombre());
+        d.put("descripcion", inv.getArticulo().getDescripcion() == null ? "" : inv.getArticulo().getDescripcion());
+        d.put("principioactivo", inv.getArticulo().getPrincipioActivo() == null ? "" : inv.getArticulo().getPrincipioActivo());
+        d.put("receta", inv.getArticulo().isRequiereReceta());
+        d.put("codigo", inv.getCodigoInterno() == null ? "" : inv.getCodigoInterno());
+        d.put("codigobarras", inv.getCodigoBarras() == null ? "" : inv.getCodigoBarras());
+        d.put("categoria", inv.getCategoria() == null ? JSONObject.NULL : inv.getCategoria().getId());
+        d.put("unidad", inv.getUnidad() == null ? JSONObject.NULL : inv.getUnidad().getId());
+        d.put("bodega", inv.getBodega() == null ? JSONObject.NULL : inv.getBodega().getId());
+        d.put("minimo", inv.getStockMin());
+        d.put("maximo", inv.getStockMax());
+        d.put("vencimiento", inv.getVencimiento() == null ? "" : inv.getVencimiento().toString());
+        d.put("imagen", inv.getImagen() == null || inv.getImagen().getUrl() == null ? "" : inv.getImagen().getUrl());
+        d.put("empleado", empleado);
+        JSONArray precios = new JSONArray();
+        if (inv.getPrecio() != null) {
+            inv.getPrecio().forEach(p -> {
+                JSONObject o = new JSONObject();
+                if (p.getId() != 0) {
+                    o.put("id", p.getId());
+                }
+                o.put("cant", p.getCantidad() == null ? "" : p.getCantidad().toPlainString());
+                o.put("tipo", p.getTipo() == null ? "" : p.getTipo());
+                precios.put(o);
             });
-            PGobject invprecios = new PGobject();
-            invprecios.setType("json");
-            invprecios.setValue(precios.toString());
-            cmd.setObject(9, invprecios);
-            if (pInventario.getImagen().getUrl() == null || pInventario.getImagen().getUrl().isEmpty()) {
-                cmd.setNull(10, java.sql.Types.LONGVARCHAR);
-            } else {
-                cmd.setString(10, pInventario.getImagen().getUrl());
-            }
-            cmd.setInt(11, pInventario.getId());
-
-            if (pInventario.getCompatibles().isEmpty()) {
-                cmd.setNull(12, java.sql.Types.LONGVARCHAR, "json");
-            } else {
-                JSONArray compatibles = new JSONArray();
-                pInventario.getCompatibles().stream().forEach(datos -> {
-                    JSONObject compatible = new JSONObject();
-                    compatible.put("codcomp", datos.getId());
-                    compatible.put("est", datos.isEstado());
-                    compatibles.put(compatible);
-                });
-                PGobject invcompatible = new PGobject();
-                invcompatible.setType("json");
-                invcompatible.setValue(compatibles.toString());
-                cmd.setObject(12, invcompatible);
-            }
-            exito = cmd.execute();
-
-        } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    null,
-                    "No se han cargado datos debido al error: \n" + ex.getMessage()
-                    + "\nFavor contacte al desarrollador",
-                    new Gestionar().Leer("Empresa", "nombre") + " - " + this.getClass().getName(),
-                    JOptionPane.ERROR_MESSAGE
-            );
         }
-        return exito;
+        d.put("precios", precios);
+        if (inv.getCompatibles() != null) {
+            JSONArray compatibles = new JSONArray();
+            inv.getCompatibles().stream().filter(Inventario::isEstado).map(Inventario::getId).distinct()
+                    .forEach(compatibles::put);
+            d.put("compatibles", compatibles);
+        }
+        try (java.sql.Connection conn = new Conexion().getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement("SELECT guardarproducto(?::json)")) {
+            ps.setString(1, d.toString());
+            try (ResultSet r = ps.executeQuery()) {
+                r.next();
+                inv.setId(r.getInt(1));
+            }
+            try (java.sql.PreparedStatement q = conn.prepareStatement("SELECT internalcod FROM inventario WHERE id = ?")) {
+                q.setInt(1, inv.getId());
+                try (ResultSet r = q.executeQuery()) {
+                    if (r.next()) {
+                        inv.setCodigoInterno(r.getString(1));
+                    }
+                }
+            }
+            return inv.getId();
+        } catch (SQLException ex) {
+            Errores.mostrar(padre, ex);
+            return 0;
+        }
+    }
+
+    /** Productos activos cuyo código interno o código de barras es exactamente el texto. */
+    public List<Inventario> BuscarCodigo(String texto) {
+        List<Inventario> lista = new ArrayList<>();
+        try {
+            for (Object[] f : Consulta.filas("SELECT codinv FROM buscarcodigo(?)", texto)) {
+                Inventario i = new Inventario();
+                i.setId((Integer) f[0]);
+                lista.add(ListarInventario(i));
+            }
+        } catch (SQLException ex) {
+            // Base sin actualizar: se busca solo por el código interno.
+            ListarInventarioCompleto().stream()
+                    .filter(i -> i.isEstado() && i.getCodigoInterno() != null && i.getCodigoInterno().trim().equalsIgnoreCase(texto.trim()))
+                    .forEach(lista::add);
+        }
+        return lista;
+    }
+
+    /**
+     * Sustitutos con existencia de un producto: codinv, codigo, producto, principio activo, bodega,
+     * existencia, precio, motivo (mismo producto en otra bodega, compatible o mismo principio activo).
+     */
+    public static List<Object[]> Sustitutos(int inventario) throws SQLException {
+        return Consulta.filas("SELECT * FROM obtenersustitutos(?)", inventario);
     }
 
     public boolean CambiarStock(Inventario pInventario,BigDecimal Diff, String Comentario) {

@@ -14,6 +14,16 @@ import java.util.List;
  */
 public class Venta {
     private long _id;
+    /** Datos de la receta médica (número, médico, JVPM, paciente, documento, fecha), o null. */
+    private org.json.JSONObject _receta;
+
+    public org.json.JSONObject getReceta() {
+        return _receta;
+    }
+
+    public void setReceta(org.json.JSONObject receta) {
+        this._receta = receta;
+    }
     private String _nFactura;
     private java.sql.Timestamp _fecha;
     private Tipo_Venta _tipo;

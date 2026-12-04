@@ -26,7 +26,7 @@ import org.json.JSONObject;
 public final class ExcelInventario {
 
     static final List<String> COLUMNAS = List.of("Código", "Producto", "Descripción", "Categoría", "Bodega", "Unidad",
-            "Existencia", "Mínimo", "Máximo", "Vencimiento");
+            "Existencia", "Mínimo", "Máximo", "Vencimiento", "Código de barras", "Principio activo", "Requiere receta");
 
     private ExcelInventario() {
     }
@@ -63,8 +63,11 @@ public final class ExcelInventario {
         for (Object[] f : inv) {
             Object[] precios = (Object[]) f[11];
             Object[] fila = new Object[enc.size()];
-            System.arraycopy(new Object[]{f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], Ui.fecha(f[10])}, 0, fila, 0, 10);
-            System.arraycopy(precios, 0, fila, 10, precios.length);
+            // Base sin actualizar: sin código de barras, principio activo ni receta.
+            boolean nuevas = f.length > 14;
+            System.arraycopy(new Object[]{f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], Ui.fecha(f[10]),
+                nuevas ? f[12] : null, nuevas ? f[13] : null, nuevas && Boolean.TRUE.equals(f[14]) ? "Sí" : "No"}, 0, fila, 0, 13);
+            System.arraycopy(precios, 0, fila, COLUMNAS.size(), precios.length);
             filas.add(fila);
         }
         Excel.escribir(destino, "Inventario", enc, filas);
@@ -95,6 +98,9 @@ public final class ExcelInventario {
                     case "minimo", "stock minimo", "existencia minima" -> "minimo";
                     case "maximo", "stock maximo", "existencia maxima" -> "maximo";
                     case "vencimiento", "vence", "fecha de vencimiento" -> "vencimiento";
+                    case "codigo de barras", "codigo barras", "barras", "ean", "upc" -> "codigobarras";
+                    case "principio activo", "sustancia activa", "generico", "nombre generico" -> "principioactivo";
+                    case "requiere receta", "receta", "con receta", "controlado" -> "receta";
                     default -> n.startsWith("precio") ? "precio" : null;
                 };
                 if ("precio".equals(clave)) {
@@ -124,7 +130,7 @@ public final class ExcelInventario {
             o.put("fila", r + 1);
             for (Map.Entry<String, Integer> e : col.entrySet()) {
                 Object v = e.getValue() < fila.size() ? fila.get(e.getValue()) : null;
-                String texto = texto(v, "vencimiento".equals(e.getKey()));
+                String texto = "codigobarras".equals(e.getKey()) ? textoTal(v) : texto(v, "vencimiento".equals(e.getKey()));
                 if (texto != null) {
                     o.put(e.getKey(), texto);
                 }
@@ -146,6 +152,15 @@ public final class ExcelInventario {
             filas.put(o);
         }
         return filas;
+    }
+
+    /** El código de barras se lee tal cual (conserva los ceros a la izquierda). */
+    private static String textoTal(Object v) {
+        if (v == null) {
+            return null;
+        }
+        String s = v instanceof BigDecimal b ? b.stripTrailingZeros().toPlainString() : v.toString().trim();
+        return s.isEmpty() ? null : s;
     }
 
     private static String texto(Object v, boolean esFecha) {

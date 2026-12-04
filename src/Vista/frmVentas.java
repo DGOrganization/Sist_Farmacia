@@ -98,6 +98,9 @@ public class frmVentas extends javax.swing.JInternalFrame {
         {"F5", "Cambiar el precio del producto seleccionado", "precio"},
         {"F6", "Descuento del producto seleccionado", "descuento"},
         {"F7", "Cambiar el tipo de documento (Ticket, Factura, Crédito Fiscal)", "documento"},
+        {"F8", "Poner la venta en espera (para atender a otro cliente)", "espera"},
+        {"F9", "Recuperar una venta en espera", "recuperar"},
+        {"F11", "Reimprimir el comprobante de la última venta", "reimprimir"},
         {"+ / -", "En la tabla: suma o resta una unidad al producto seleccionado", "±1"},
         {"Supr", "En la tabla: quita el producto seleccionado", "quitar"},
         {"F12", "Cobrar y registrar la venta", "cobrar"},
@@ -117,6 +120,10 @@ public class frmVentas extends javax.swing.JInternalFrame {
         barra.setBorder(javax.swing.BorderFactory.createEmptyBorder(6, 10, 6, 10));
         barra.add(Ui.fila(lblCodigoRapido, txtCodigoRapido), java.awt.BorderLayout.WEST);
         barra.add(ayuda, java.awt.BorderLayout.CENTER);
+        lblEspera.setName("lblEspera");
+        lblEspera.setForeground(new java.awt.Color(0xB4, 0x5F, 0x06));
+        barra.add(lblEspera, java.awt.BorderLayout.EAST);
+        actualizarEspera();
         java.awt.Container original = getContentPane();
         javax.swing.JPanel nuevo = new javax.swing.JPanel(new java.awt.BorderLayout());
         setContentPane(nuevo);
@@ -131,6 +138,9 @@ public class frmVentas extends javax.swing.JInternalFrame {
         Atajos.tecla(raiz, "F5", () -> { if (seleccionarFilaActual()) cambiarPrecio(); });
         Atajos.tecla(raiz, "F6", () -> { if (seleccionarFilaActual()) cambiarDescuento(); });
         Atajos.tecla(raiz, "F7", () -> cboTipoVenta.setSelectedIndex((cboTipoVenta.getSelectedIndex() + 1) % cboTipoVenta.getItemCount()));
+        Atajos.tecla(raiz, "F8", () -> ponerEnEspera(true));
+        Atajos.tecla(raiz, "F9", this::recuperarEspera);
+        Atajos.tecla(raiz, "F11", this::reimprimirUltima);
         Atajos.tecla(raiz, "F12", () -> btnGuardarVenta.doClick());
         Atajos.tecla(raiz, "ESCAPE", this::enfocarCodigo);
         Atajos.teclaEn(jTableDetalleVenta, "DELETE", () -> btnQuitarProducto.doClick());
@@ -199,8 +209,9 @@ public class frmVentas extends javax.swing.JInternalFrame {
             }
         }
         String codigo = t;
-        List<Inventario> iguales = new controlador.Inventario_controlador().Obtener().stream()
-                .filter(i -> i.isEstado() && i.getCodigoInterno() != null && i.getCodigoInterno().trim().equalsIgnoreCase(codigo))
+        // Código interno o código de barras (exacto).
+        List<Inventario> iguales = new modelo.Inventario_modelo().BuscarCodigo(codigo).stream()
+                .filter(Inventario::isEstado)
                 .toList();
         if (iguales.size() == 1) {
             agregar(iguales.get(0), cantidad);
@@ -253,8 +264,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
         BigDecimal actual = fila < 0 ? BigDecimal.ZERO : new BigDecimal(modelo.getValueAt(fila, 1).toString());
         BigDecimal nueva = actual.add(cantidad);
         if (existencia.signum() <= 0) {
-            JOptionPane.showMessageDialog(this, "No hay existencias del producto " + inv + " para vender",
-                    getTitle(), JOptionPane.WARNING_MESSAGE);
+            ofrecerSustitutos(inv, cantidad);
             return;
         }
         if (nueva.compareTo(existencia) > 0) {
@@ -544,13 +554,447 @@ public class frmVentas extends javax.swing.JInternalFrame {
                 }
                 if (descuento.signum() < 0 || descuento.compareTo(new BigDecimal(100)) > 0) {
                     JOptionPane.showMessageDialog(this, "El descuento debe estar entre 0 y 100", getTitle(), JOptionPane.WARNING_MESSAGE);
+                } else if (descuento.stripTrailingZeros().scale() > 0) {
+                    JOptionPane.showMessageDialog(this, "El descuento es un porcentaje entero (por ejemplo 5 o 10)", getTitle(), JOptionPane.WARNING_MESSAGE);
                 } else {
-                    modelo.setValueAt(descuento, fila, 2);
+                    modelo.setValueAt(descuento.intValueExact(), fila, 2);
                     recalcularFila(modelo, fila);
                     return;
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ sustitutos (sin existencia)
+
+    /**
+     * El producto no tiene existencia: se muestran los sustitutos con existencia (el mismo producto
+     * en otra bodega, los compatibles y los del mismo principio activo) para vender uno de ellos.
+     */
+    private void ofrecerSustitutos(Inventario inv, BigDecimal cantidad) {
+        List<Object[]> filas;
+        try {
+            filas = modelo.Inventario_modelo.Sustitutos(inv.getId());
+        } catch (java.sql.SQLException ex) {
+            filas = List.of();
+        }
+        if (filas.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No hay existencias del producto " + inv + " para vender"
+                    + "\ny no hay sustitutos con existencia (compatibles o con el mismo principio activo)",
+                    getTitle(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        javax.swing.JTable t = Ui.tabla(new String[]{"Código", "Producto", "Principio activo", "Bodega", "Existencia", "Precio", "Motivo"},
+                new Class<?>[]{String.class, String.class, String.class, String.class, BigDecimal.class, BigDecimal.class, String.class});
+        t.setName("tblSustitutos");
+        List<Integer> ids = new ArrayList<>();
+        for (Object[] f : filas) {
+            ids.add(((Number) f[0]).intValue());
+            Ui.modelo(t).addRow(new Object[]{f[1], f[2], f[3] == null ? "" : f[3], f[4], Ui.numero(f[5]), Ui.numero(f[6]), f[7]});
+        }
+        t.setRowSorter(null);
+        t.setRowSelectionInterval(0, 0);
+        t.getColumnModel().getColumn(1).setPreferredWidth(220);
+        t.getColumnModel().getColumn(6).setPreferredWidth(170);
+        javax.swing.JDialog d = new javax.swing.JDialog(JOptionPane.getFrameForComponent(this), "Sustitutos de " + inv, true);
+        d.setName("dlgSustitutos");
+        int[] elegido = {-1};
+        Runnable aceptar = () -> {
+            elegido[0] = t.getSelectedRow();
+            d.setVisible(false);
+        };
+        Atajos.dobleClic(t, aceptar);
+        Atajos.enterEnTabla(t, aceptar);
+        Atajos.escapeCierra(d, null);
+        javax.swing.JLabel msg = new javax.swing.JLabel("<html><b>" + inv + "</b> no tiene existencia. "
+                + "Puede vender uno de estos productos (doble clic o Enter):</html>");
+        msg.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 10, 4, 10));
+        javax.swing.JButton btnAgregar = Ui.boton("Agregar a la venta", null, e -> aceptar.run());
+        btnAgregar.setName("btnAgregarSustituto");
+        javax.swing.JButton btnCancelar = Ui.boton("Cancelar", null, e -> d.setVisible(false));
+        javax.swing.JPanel botones = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
+        botones.add(btnAgregar);
+        botones.add(btnCancelar);
+        d.getContentPane().add(msg, java.awt.BorderLayout.NORTH);
+        d.getContentPane().add(new javax.swing.JScrollPane(t), java.awt.BorderLayout.CENTER);
+        d.getContentPane().add(botones, java.awt.BorderLayout.SOUTH);
+        d.setSize(860, 320);
+        d.setLocationRelativeTo(this);
+        d.setVisible(true);
+        d.dispose();
+        if (elegido[0] >= 0) {
+            Inventario buscado = new Inventario();
+            buscado.setId(ids.get(elegido[0]));
+            Inventario sustituto = new modelo.Inventario_modelo().ListarInventario(buscado);
+            if (sustituto != null && sustituto.getId() != 0) {
+                BigDecimal existencia = sustituto.getStock() == null ? BigDecimal.ZERO : sustituto.getStock();
+                agregar(sustituto, cantidad.min(existencia));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ control de recetas
+
+    /** ¿Hay en la venta algún producto que se vende con receta médica? */
+    private List<Inventario> productosConReceta() {
+        List<Inventario> lista = new ArrayList<>();
+        for (int i = 0; i < jTableDetalleVenta.getRowCount(); i++) {
+            Inventario inv = (Inventario) jTableDetalleVenta.getValueAt(i, 0);
+            if (inv.requiereReceta()) {
+                lista.add(inv);
+            }
+        }
+        return lista;
+    }
+
+    /** Pide los datos de la receta (médico y paciente obligatorios). Null si se cancela. */
+    org.json.JSONObject pedirReceta(List<Inventario> productos) {
+        javax.swing.JTextField txtNumero = new javax.swing.JTextField(14);
+        txtNumero.setName("txtRecetaNumero");
+        javax.swing.JTextField txtMedico = new javax.swing.JTextField(26);
+        txtMedico.setName("txtRecetaMedico");
+        javax.swing.JTextField txtJvpm = new javax.swing.JTextField(10);
+        txtJvpm.setName("txtRecetaJvpm");
+        javax.swing.JTextField txtPaciente = new javax.swing.JTextField(26);
+        txtPaciente.setName("txtRecetaPaciente");
+        javax.swing.JTextField txtDocumento = new javax.swing.JTextField(12);
+        txtDocumento.setName("txtRecetaDocumento");
+        javax.swing.JTextField txtFecha = new javax.swing.JTextField(java.time.LocalDate.now().format(Ui.FECHA), 10);
+        txtFecha.setName("txtRecetaFecha");
+        StringBuilder lista = new StringBuilder();
+        for (Inventario inv : productos) {
+            lista.append("<br>• ").append(inv);
+        }
+        javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridBagLayout());
+        java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();
+        c.insets = new java.awt.Insets(3, 4, 3, 4);
+        c.anchor = java.awt.GridBagConstraints.WEST;
+        c.gridx = 0;
+        c.gridy = 0;
+        c.gridwidth = 2;
+        p.add(new javax.swing.JLabel("<html>Estos productos se venden con receta médica:" + lista
+                + "<br><br>Registre los datos de la receta (* obligatorio):</html>"), c);
+        c.gridwidth = 1;
+        Object[][] campos = {{"N° de receta:", txtNumero}, {"Médico *:", txtMedico}, {"JVPM (N° de junta):", txtJvpm},
+            {"Paciente *:", txtPaciente}, {"DUI del paciente:", txtDocumento}, {"Fecha de la receta:", txtFecha}};
+        for (Object[] f : campos) {
+            c.gridy++;
+            c.gridx = 0;
+            p.add(new javax.swing.JLabel((String) f[0]), c);
+            c.gridx = 1;
+            p.add((java.awt.Component) f[1], c);
+        }
+        while (true) {
+            javax.swing.SwingUtilities.invokeLater(txtMedico::requestFocusInWindow);
+            int op = JOptionPane.showConfirmDialog(this, p, "Receta médica", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (op != JOptionPane.OK_OPTION) {
+                return null;
+            }
+            String error = null;
+            java.time.LocalDate fecha = null;
+            if (txtMedico.getText().isBlank()) {
+                error = "Escriba el nombre del médico que firmó la receta";
+            } else if (txtPaciente.getText().isBlank()) {
+                error = "Escriba el nombre del paciente";
+            } else if (!txtFecha.getText().isBlank()) {
+                try {
+                    fecha = java.time.LocalDate.parse(txtFecha.getText().trim(), Ui.FECHA);
+                    if (fecha.isAfter(java.time.LocalDate.now())) {
+                        error = "La fecha de la receta no puede ser posterior a hoy";
+                    }
+                } catch (java.time.format.DateTimeParseException ex) {
+                    error = "Escriba la fecha de la receta como dd/mm/aaaa";
+                }
+            }
+            if (error != null) {
+                JOptionPane.showMessageDialog(this, error, "Receta médica", JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            org.json.JSONObject r = new org.json.JSONObject();
+            r.put("numero", txtNumero.getText().trim());
+            r.put("medico", txtMedico.getText().trim());
+            r.put("jvpm", txtJvpm.getText().trim());
+            r.put("paciente", txtPaciente.getText().trim());
+            r.put("documento", txtDocumento.getText().trim());
+            if (fecha != null) {
+                r.put("fecha", fecha.toString());
+            }
+            return r;
+        }
+    }
+
+    // ------------------------------------------------------------------ ventas en espera
+
+    private final javax.swing.JLabel lblEspera = new javax.swing.JLabel();
+
+    /** Actualiza el aviso "En espera: N" de la barra superior. */
+    void actualizarEspera() {
+        int n;
+        try {
+            n = ((Number) modelo.Consulta.valor("SELECT count(*) FROM obtenerventasespera(?::int)", cajaActual())).intValue();
+        } catch (java.sql.SQLException | RuntimeException ex) {
+            n = 0;
+        }
+        lblEspera.setText(n == 0 ? "" : "<html><b>En espera: " + n + "</b> (F9)</html>");
+        lblEspera.setToolTipText(n == 0 ? null : "Ventas en espera en esta caja: F9 para recuperar una");
+    }
+
+    private static Integer cajaActual() {
+        int c = configuracion.Terminal.getCaja();
+        return c > 0 ? c : null;
+    }
+
+    /** Deja la venta actual en espera (por ejemplo, el cliente fue por otro producto) y limpia la pantalla. */
+    boolean ponerEnEspera(boolean preguntarNota) {
+        if (jTableDetalleVenta.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(this, "No hay productos en la venta para poner en espera", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            enfocarCodigo();
+            return false;
+        }
+        String nota = "";
+        if (preguntarNota) {
+            Object r = JOptionPane.showInputDialog(this, "Nota para reconocer la venta (opcional),\npor ejemplo el nombre del cliente:",
+                    "Poner venta en espera", JOptionPane.QUESTION_MESSAGE, null, null, "");
+            if (r == null) {
+                enfocarCodigo();
+                return false;
+            }
+            nota = r.toString();
+        }
+        if (jTableDetalleVenta.isEditing()) {
+            jTableDetalleVenta.getCellEditor().stopCellEditing();
+        }
+        org.json.JSONArray detalle = new org.json.JSONArray();
+        for (int i = 0; i < jTableDetalleVenta.getRowCount(); i++) {
+            org.json.JSONObject d = new org.json.JSONObject();
+            d.put("idinv", ((Inventario) jTableDetalleVenta.getValueAt(i, 0)).getId());
+            d.put("cant", new BigDecimal(jTableDetalleVenta.getValueAt(i, 1).toString()));
+            d.put("desc", new BigDecimal(jTableDetalleVenta.getValueAt(i, 2).toString()));
+            d.put("precio", new BigDecimal(jTableDetalleVenta.getValueAt(i, 3).toString()));
+            detalle.put(d);
+        }
+        try {
+            modelo.Consulta.valor("SELECT guardarventaespera(?::int, ?, ?, ?, ?, ?::json, ?)", cajaActual(),
+                    frmMenu.usuarioActual.getEmpleado().getId(), clienteActual.getId(), tipoDocumento(), nota,
+                    detalle.toString(), new BigDecimal(lblTotal.getText()));
+        } catch (java.sql.SQLException ex) {
+            modelo.Errores.mostrar(this, ex);
+            return false;
+        }
+        limpiarVenta();
+        actualizarEspera();
+        enfocarCodigo();
+        return true;
+    }
+
+    /** F9: lista de ventas en espera de esta caja; la elegida vuelve a la pantalla. */
+    void recuperarEspera() {
+        List<Object[]> filas;
+        try {
+            filas = modelo.Consulta.filas("SELECT * FROM obtenerventasespera(?::int)", cajaActual());
+        } catch (java.sql.SQLException ex) {
+            modelo.Errores.mostrar(this, ex);
+            return;
+        }
+        if (filas.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No hay ventas en espera en esta caja", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            enfocarCodigo();
+            return;
+        }
+        javax.swing.JTable t = Ui.tabla(new String[]{"N°", "Hora", "Vendedor", "Cliente", "Nota", "Productos", "Total"},
+                new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, Integer.class, BigDecimal.class});
+        t.setName("tblEspera");
+        java.time.format.DateTimeFormatter hora = java.time.format.DateTimeFormatter.ofPattern("dd/MM hh:mm a");
+        for (Object[] f : filas) {
+            java.time.LocalDateTime creada = Ui.fechaHora(f[1]);
+            Ui.modelo(t).addRow(new Object[]{((Number) f[0]).intValue(), creada == null ? "" : creada.format(hora), f[2], f[3],
+                f[4] == null ? "" : f[4], ((Number) f[5]).intValue(), Ui.numero(f[6])});
+        }
+        t.setRowSelectionInterval(0, 0);
+        javax.swing.JDialog d = new javax.swing.JDialog(JOptionPane.getFrameForComponent(this), "Ventas en espera", true);
+        d.setName("dlgVentasEspera");
+        int[] elegido = {-1};
+        Runnable aceptar = () -> {
+            elegido[0] = Ui.seleccion(t);
+            d.setVisible(false);
+        };
+        Atajos.dobleClic(t, aceptar);
+        Atajos.enterEnTabla(t, aceptar);
+        Atajos.escapeCierra(d, null);
+        javax.swing.JButton btnRecuperar = Ui.boton("Recuperar", null, e -> aceptar.run());
+        btnRecuperar.setName("btnRecuperarEspera");
+        javax.swing.JButton btnDescartar = Ui.boton("Descartar", null, e -> {
+            int fila = Ui.seleccion(t);
+            if (fila < 0 || JOptionPane.showConfirmDialog(d, "¿Descartar la venta en espera N° " + t.getModel().getValueAt(fila, 0)
+                    + "?", "Ventas en espera", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+                return;
+            }
+            try {
+                modelo.Consulta.valor("SELECT tomarventaespera(?)", t.getModel().getValueAt(fila, 0));
+                Ui.modelo(t).removeRow(fila);
+                if (t.getRowCount() == 0) {
+                    d.setVisible(false);
+                } else {
+                    t.setRowSelectionInterval(0, 0);
+                }
+            } catch (java.sql.SQLException ex) {
+                modelo.Errores.mostrar(d, ex);
+            }
+        });
+        btnDescartar.setName("btnDescartarEspera");
+        javax.swing.JPanel botones = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
+        botones.add(btnRecuperar);
+        botones.add(btnDescartar);
+        botones.add(Ui.boton("Cerrar", null, e -> d.setVisible(false)));
+        d.getContentPane().add(new javax.swing.JScrollPane(t), java.awt.BorderLayout.CENTER);
+        d.getContentPane().add(botones, java.awt.BorderLayout.SOUTH);
+        d.setSize(760, 300);
+        d.setLocationRelativeTo(this);
+        d.setVisible(true);
+        d.dispose();
+        actualizarEspera();
+        if (elegido[0] < 0) {
+            enfocarCodigo();
+            return;
+        }
+        int cod = (Integer) t.getModel().getValueAt(elegido[0], 0);
+        if (jTableDetalleVenta.getRowCount() > 0) {
+            int op = JOptionPane.showConfirmDialog(this, "Hay una venta en pantalla. ¿Ponerla en espera para recuperar la N° " + cod + "?",
+                    getTitle(), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (op != JOptionPane.YES_OPTION || !ponerEnEspera(false)) {
+                enfocarCodigo();
+                return;
+            }
+        }
+        org.json.JSONObject venta;
+        try {
+            venta = new org.json.JSONObject(modelo.Consulta.valor("SELECT tomarventaespera(?)::text", cod).toString());
+        } catch (java.sql.SQLException ex) {
+            modelo.Errores.mostrar(this, ex);
+            actualizarEspera();
+            return;
+        }
+        cargarEspera(venta);
+        actualizarEspera();
+        enfocarCodigo();
+    }
+
+    /** Vuelve a poner en pantalla una venta en espera (con la existencia y los productos de ahora). */
+    private void cargarEspera(org.json.JSONObject venta) {
+        limpiarVenta();
+        int cliente = venta.optInt("cliente", 0);
+        if (cliente != 0) {
+            Cliente c = new Cliente();
+            c.setId(cliente);
+            Cliente leido = new modelo.Cliente_modelo().ListarCliente(c);
+            if (leido != null && leido.getId() != 0) {
+                clienteActual = leido;
+                txtCliente.setText(clienteActual.toString());
+            }
+        }
+        int tipo = venta.optInt("tipo", 1);
+        if (tipo >= 1 && tipo <= cboTipoVenta.getItemCount()) {
+            cboTipoVenta.setSelectedIndex(tipo - 1);
+        }
+        if (!venta.isNull("nota")) {
+            txtComentarios.setText(venta.optString("nota", ""));
+        }
+        StringBuilder avisos = new StringBuilder();
+        modelo.Inventario_modelo im = new modelo.Inventario_modelo();
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
+        org.json.JSONArray detalle = venta.getJSONArray("detalle");
+        for (int i = 0; i < detalle.length(); i++) {
+            org.json.JSONObject d = detalle.getJSONObject(i);
+            Inventario buscado = new Inventario();
+            buscado.setId(d.getInt("idinv"));
+            Inventario inv = im.ListarInventario(buscado);
+            BigDecimal cant = d.getBigDecimal("cant");
+            BigDecimal existencia = inv == null || inv.getStock() == null ? BigDecimal.ZERO : inv.getStock();
+            if (inv == null || inv.getId() == 0 || !inv.isEstado()) {
+                avisos.append("\n• Un producto ya no está disponible");
+                continue;
+            }
+            if (existencia.signum() <= 0) {
+                avisos.append("\n• ").append(inv).append(": ya no hay existencia");
+                continue;
+            }
+            if (cant.compareTo(existencia) > 0) {
+                avisos.append("\n• ").append(inv).append(": solo hay ").append(existencia.stripTrailingZeros().toPlainString());
+                cant = existencia;
+            }
+            int antes = modelo.getRowCount();
+            agregarSinAvisos(inv, cant);
+            if (modelo.getRowCount() > antes) {
+                int fila = modelo.getRowCount() - 1;
+                modelo.setValueAt(d.getBigDecimal("precio"), fila, 3);
+                modelo.setValueAt(d.getBigDecimal("desc").stripTrailingZeros().intValue(), fila, 2);
+                recalcularFila(modelo, fila);
+            }
+        }
+        calcularTotal();
+        if (avisos.length() > 0) {
+            JOptionPane.showMessageDialog(this, "La venta se recuperó con cambios:" + avisos, getTitle(), JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    /** Agrega una fila nueva sin mensajes (la existencia ya se revisó). */
+    private void agregarSinAvisos(Inventario inv, BigDecimal cantidad) {
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
+        BigDecimal precio = inv.getPrecio().get(0).getCantidad();
+        Object cant = cantidad.compareTo(BigDecimal.ONE) == 0 ? (Object) 1 : cantidad.stripTrailingZeros().toPlainString();
+        modelo.addRow(new Object[]{inv, cant, 0, precio, precio.multiply(cantidad).setScale(2, RoundingMode.HALF_UP),
+            new JButton("¿Quitar?")});
+    }
+
+    /** Deja la pantalla lista para una venta nueva. */
+    private void limpiarVenta() {
+        if (jTableDetalleVenta.isEditing()) {
+            jTableDetalleVenta.getCellEditor().stopCellEditing();
+        }
+        Validaciones.reiniciarJTable(jTableDetalleVenta);
+        txtComentarios.setText("");
+        lblImagen.setIcon(null);
+        lblImagen.setText("Selecciona un producto");
+        lblProducto.setText("");
+        lblCodigo.setText("");
+        consumidorFinal();
+        if (cboTipoVenta.getSelectedIndex() != 0) {
+            cboTipoVenta.setSelectedIndex(0);
+        }
+        prepararNumero();
+        calcularTotal();
+    }
+
+    // ------------------------------------------------------------------ reimprimir
+
+    /** F11: vuelve a imprimir (o muestra) el comprobante de la última venta de esta caja. */
+    void reimprimirUltima() {
+        Venta v;
+        try {
+            long id = new modelo.Venta_modelo().UltimaVenta(configuracion.Terminal.getCaja());
+            v = id == 0 ? null : new modelo.Venta_modelo().ObtenerVenta(id);
+        } catch (java.sql.SQLException ex) {
+            modelo.Errores.mostrar(this, ex);
+            return;
+        }
+        if (v == null) {
+            JOptionPane.showMessageDialog(this, "Todavía no hay ventas en esta caja", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            enfocarCodigo();
+            return;
+        }
+        impresion.Documento doc = impresion.Comprobantes.venta(v);
+        String desc = (v.getTipo() != null && v.getTipo().getId() >= 1 && v.getTipo().getId() <= cboTipoVenta.getItemCount()
+                ? cboTipoVenta.getItemAt(v.getTipo().getId() - 1) : "Venta") + " N° " + v.getNFactura()
+                + " · " + Montos.formato(v.getTotal());
+        Object[] opciones = {"Imprimir", "Vista previa", "Cancelar"};
+        int op = JOptionPane.showOptionDialog(this, "Último comprobante: " + desc, "Reimprimir (copia)",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]);
+        if (op == 0) {
+            impresion.Impresora.imprimir(this, doc);
+        } else if (op == 1) {
+            impresion.VistaPrevia.mostrar(this, doc);
+        }
+        enfocarCodigo();
     }
 
     /**
@@ -1102,9 +1546,18 @@ public class frmVentas extends javax.swing.JInternalFrame {
             txtNFactura.requestFocus();
             return;
         }
+        org.json.JSONObject receta = null;
+        List<Inventario> conReceta = productosConReceta();
+        if (!conReceta.isEmpty()) {
+            receta = pedirReceta(conReceta);
+            if (receta == null) {
+                return;
+            }
+        }
         Frame f = JOptionPane.getFrameForComponent(this);
         frmPagoVenta frm = new frmPagoVenta(f, true);
         Venta venta = new Venta();
+        venta.setReceta(receta);
         venta.setCliente(clienteActual);
         venta.setTipo(new Tipo_Venta(tipo));
         venta.setEmpleado(frmMenu.usuarioActual.getEmpleado());
@@ -1120,7 +1573,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
             Inventario extraer = (Inventario) jTableDetalleVenta.getValueAt(i, 0);
             detalle.setInventario(extraer);
             detalle.setCantidad(new BigDecimal(jTableDetalleVenta.getValueAt(i, 1).toString()));
-            detalle.setDescuento(Integer.parseInt(jTableDetalleVenta.getValueAt(i, 2).toString()));
+            detalle.setDescuento(new BigDecimal(jTableDetalleVenta.getValueAt(i, 2).toString()).intValue());
             detalle.setPrecio(new BigDecimal(jTableDetalleVenta.getValueAt(i, 3).toString()));
             detalle.setImporte(new BigDecimal(jTableDetalleVenta.getValueAt(i, 4).toString()));
             detalles.add(detalle);
@@ -1138,14 +1591,10 @@ public class frmVentas extends javax.swing.JInternalFrame {
         }
         venta.setCambio(frm.getVentaActual().getCambio());
         if (controlador.Registrar(venta)) {
-            Validaciones.reiniciarJTable(jTableDetalleVenta);
-            txtComentarios.setText("");
-            calcularTotal();
-            lblImagen.setIcon(null);
-            lblImagen.setText("Selecciona un producto");
-            lblCodigo.setText("");
-            consumidorFinal();
-            prepararNumero();
+            int tipoVendido = cboTipoVenta.getSelectedIndex();
+            limpiarVenta();
+            // Se conserva el tipo de documento con el que se estaba vendiendo.
+            cboTipoVenta.setSelectedIndex(tipoVendido);
             imprimirComprobante(venta);
             enfocarCodigo();
         }

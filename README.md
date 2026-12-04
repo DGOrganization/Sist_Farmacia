@@ -168,19 +168,50 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   tributarios deben imprimirse en los formularios autorizados por el Ministerio de Hacienda o emitirse como documento
   tributario electrónico (DTE); el formato puede ajustarse al talonario de la farmacia.
 
+## Mostrador de farmacia
+- **Código de barras**: cada producto tiene su *código interno* (se genera solo si se deja vacío, por ejemplo `C0012`)
+  y, aparte, el **código de barras** del empaque, en la pestaña *Farmacia* del producto. El campo *Código* de Ventas
+  acepta cualquiera de los dos. La base no permite el mismo código de barras en dos productos distintos (sí en el
+  mismo producto en otra bodega). El editor de productos guarda todo en una sola operación (`guardarproducto`) que
+  valida nombre repetido en la bodega, precios, mínimo y máximo, y no deja cambiar la bodega de un producto con
+  existencia (para eso está el traslado).
+- **Principio activo y sustitutos**: si se intenta vender un producto sin existencia se ofrecen los que sí hay: el
+  mismo producto en otra bodega, los compatibles y los del mismo principio activo (sin distinguir mayúsculas ni
+  tildes).
+- **Control de recetas**: un producto marcado *Requiere receta médica* no se vende sin médico y paciente; además se
+  guardan JVPM, número, DUI y fecha de la receta. La base lo exige también (`registrarventa`), así que no se puede
+  saltar. *Reportes > Recetas* lista las ventas con receta del período.
+- **Ventas en espera** (F8/F9): la venta se guarda con su cliente, documento, nota, precios y descuentos; al
+  recuperarla se revisa la existencia actual. Una venta en espera solo se puede recuperar una vez aunque dos cajas lo
+  intenten a la vez.
+- **Cobro rápido**: botones *Exacto*, siguiente dólar y billetes de $5 a $100 (F1–F7); los billetes menores que el
+  total quedan desactivados.
+- **Reimprimir** (F11): copia del último comprobante de la caja, con vista previa.
+- **Pedido sugerido** (*Procesos*): productos bajo el mínimo o que no alcanzan para los días a cubrir según la venta
+  diaria reciente; la cantidad sugerida completa esos días (o llega al máximo si el producto ya está en el mínimo),
+  con el último proveedor y costo. Se ajusta la columna *Pedir* y se exporta a Excel o se imprime.
+- **Resumen del día** (*Consultas*, se abre al iniciar sesión): ventas de hoy contra ayer, comprobantes, la caja
+  abierta, alertas, ventas en espera, pedido sugerido, recetas, ventas de los últimos 7 días y lo más vendido.
+- **Excel**: la exportación del inventario incluye *Código de barras*, *Principio activo* y *Requiere receta*, y la
+  importación los lee (el código de barras conserva los ceros a la izquierda).
+- El descuento por producto en ventas es un porcentaje entero (antes un descuento con decimales hacía fallar el
+  cobro).
+
 ## Atajos de teclado
 Para vender y comprar sin soltar el teclado (también sirve con lector de código de barras):
 
 | Pantalla | Tecla | Qué hace |
 |---|---|---|
-| Ventas | campo **Código** + Enter | Agrega el producto con ese código; si ya está en la venta suma 1. `3*A0001` agrega 3 unidades. Si no hay un código igual, abre la búsqueda con lo escrito |
+| Ventas | campo **Código** + Enter | Agrega el producto con ese código interno o **código de barras**; si ya está en la venta suma 1. `3*A0001` agrega 3 unidades. Si no hay un código igual, abre la búsqueda con lo escrito |
 | Ventas | F1 | Lista de teclas de la pantalla |
 | Ventas | F2 / F3 | Buscar producto / elegir cliente |
 | Ventas | F4 / F5 / F6 | Cantidad / precio / descuento del producto seleccionado (o del último agregado) |
 | Ventas | F7 | Cambia el documento: Ticket, Factura, Crédito Fiscal |
+| Ventas | F8 / F9 | Pone la venta en espera / recupera una venta en espera |
+| Ventas | F11 | Reimprime el último comprobante de la caja |
 | Ventas | + / − | En la tabla, suma o resta una unidad |
 | Ventas | Supr | En la tabla, quita el producto |
-| Ventas | F12 | Cobrar. En el cobro se escribe lo que entrega el cliente y **Enter** (o F12) registra; **Esc** cancela |
+| Ventas | F12 | Cobrar. En el cobro se escribe lo que entrega el cliente (o F1 *Exacto*, F2 siguiente dólar, F3–F7 billetes de $5 a $100) y **Enter** (o F12) registra; **Esc** cancela |
 | Ventas | Esc | Vuelve al campo Código |
 | Búsquedas de producto, cliente y proveedor | Enter o **doble clic** | Elige la fila (Enter en el campo de búsqueda elige la primera) |
 | Búsquedas | ↑ ↓ / Re Pág / Av Pág | Mueven la fila seleccionada sin dejar de escribir |
@@ -192,9 +223,10 @@ Para vender y comprar sin soltar el teclado (también sirve con lector de códig
 | Menú | Ctrl+Mayús+D, R | Consultas de ventas y de compras |
 | Menú | Ctrl+Mayús+A, L, M | Artículos, Clientes, Movimientos (kárdex) |
 | Menú | Ctrl+Mayús+E, O | Alertas de inventario, Lotes y vencimientos |
+| Menú | Ctrl+Mayús+H, P | Resumen del día, Pedido sugerido |
 | Menú | F1 | Manual de usuario |
 
-En la búsqueda de producto se encuentra por nombre o por código. Si un producto ya está en la compra, elegirlo de nuevo
+En la búsqueda de producto se encuentra por nombre, código, código de barras o principio activo. Si un producto ya está en la compra, elegirlo de nuevo
 abre su línea para corregirla en lugar de repetirlo.
 
 ## Roles y empresa
@@ -387,8 +419,10 @@ que ninguna venta deje existencias negativas, las alertas de vencimiento y míni
 la existencia y sin duplicar el producto en el destino), la actualización de precios con su historial, la
 importación desde Excel (producto nuevo, reimportación sin cambios y filas con error), los lotes (validaciones,
 venta por vencimiento, alerta por lote, traslado, anulación de compra y trazabilidad), la devolución parcial (cantidad
-máxima, regreso al lote, efectivo en el corte y bloqueo de la anulación), el saldo del kárdex, todos los reportes y la
-creación de cajas.
+máxima, regreso al lote, efectivo en el corte y bloqueo de la anulación), el saldo del kárdex, todos los reportes, la
+creación de cajas, el código de barras (repetido en otro producto, búsqueda), el editor de productos
+(`guardarproducto`), los sustitutos, la venta con receta (rechazada sin médico o paciente), las ventas en espera, el
+pedido sugerido, la última venta de la caja y el resumen del día.
 El JAR queda como artefacto descargable de cada ejecución. Un tercer trabajo, en Windows, arma con `jpackage` el
 instalador `.exe` y la versión portátil `.zip`, ambos con su propio Java, y los deja como artefacto
 **instalador-windows**.
