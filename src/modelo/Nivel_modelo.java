@@ -162,7 +162,6 @@ public class Nivel_modelo {
             });
             PGobject menuso = new PGobject();
             menuso.setType("json");
-            System.out.println("Menu \n" + menus.toString());
             menuso.setValue(menus.toString());
             cmd.setObject(2, menuso);
             exito = cmd.execute();
