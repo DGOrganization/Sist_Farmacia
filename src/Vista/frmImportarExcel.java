@@ -56,7 +56,7 @@ public class frmImportarExcel extends JInternalFrame {
         arriba.add(Ui.fila(chkExistencias), BorderLayout.CENTER);
         arriba.add(new JLabel("<html><div style='padding:2px 8px'>Columnas: Código, Producto, Descripción, Categoría, Bodega, "
                 + "Unidad, Existencia, Mínimo, Máximo, Vencimiento, Precio 1, Precio 2, … · Un producto se identifica por "
-                + "su código y bodega: si existe se actualiza, si no se crea (necesita producto, categoría, unidad y un precio). "
+                + "su código y bodega (sin código, por su nombre y bodega): si existe se actualiza, si no se crea (necesita producto, categoría, unidad y un precio). "
                 + "Las celdas vacías no cambian nada. Categorías, unidades y bodegas deben existir con el mismo nombre.</div></html>"),
                 BorderLayout.SOUTH);
         add(arriba, BorderLayout.NORTH);

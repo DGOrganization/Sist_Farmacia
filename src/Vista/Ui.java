@@ -71,9 +71,8 @@ public final class Ui {
                 Component c = super.prepareRenderer(r, fila, col);
                 if (!isRowSelected(fila) && getClientProperty("colorFila") instanceof java.util.function.Function<?, ?> f) {
                     Color color = ((java.util.function.Function<Integer, Color>) f).apply(convertRowIndexToModel(fila));
-                    if (color != null) {
-                        c.setBackground(mezclar(color, fondoTabla(), 0.28));
-                    }
+                    // Sin color propio se vuelve al fondo normal (el renderizador se reutiliza entre filas).
+                    c.setBackground(color != null ? mezclar(color, fondoTabla(), 0.28) : getBackground());
                 }
                 return c;
             }
