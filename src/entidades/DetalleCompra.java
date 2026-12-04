@@ -69,4 +69,24 @@ public class DetalleCompra {
         this._importe = _importe;
     }
     
+
+    // Lote y vencimiento (2026): opcionales; si se indican, se registran los dos.
+    private String _lote;
+    private java.time.LocalDate _vencimiento;
+
+    public String getLote() {
+        return _lote;
+    }
+
+    public void setLote(String lote) {
+        this._lote = lote;
+    }
+
+    public java.time.LocalDate getVencimiento() {
+        return _vencimiento;
+    }
+
+    public void setVencimiento(java.time.LocalDate vencimiento) {
+        this._vencimiento = vencimiento;
+    }
 }

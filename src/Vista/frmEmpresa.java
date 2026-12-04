@@ -35,6 +35,42 @@ public class frmEmpresa extends javax.swing.JDialog {
             String valor = config.Leer("Empresa", CLAVES[i]);
             campos[i].setText(valor == null ? "" : valor);
         }
+        lblImagen.setName("lblLogo");
+        lblSeleccionar2.setToolTipText("Elegir el logo (aparece en los reportes impresos)");
+        mostrarLogo(impresion.Logo.imagen());
+    }
+
+    /** Logo elegido y aún no guardado (se copia a la carpeta de datos al presionar Guardar). */
+    private java.nio.file.Path logoNuevo;
+    private boolean quitarLogo;
+
+    /** Elige un archivo de imagen como logo (vista previa; se guarda con el botón Guardar). */
+    void elegirLogo(java.nio.file.Path archivo) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(archivo.toFile());
+            if (img == null) {
+                throw new java.io.IOException("El archivo no es una imagen PNG, JPG, GIF o BMP");
+            }
+            logoNuevo = archivo;
+            quitarLogo = false;
+            mostrarLogo(img);
+        } catch (java.io.IOException ex) {
+            javax.swing.JOptionPane.showMessageDialog(this, ex.getMessage(), "Logo de la empresa",
+                    javax.swing.JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void mostrarLogo(java.awt.image.BufferedImage img) {
+        if (img == null) {
+            lblImagen.setIcon(null);
+            lblImagen.setText("Sin logo: clic en Editar para elegir una imagen");
+            return;
+        }
+        int maxW = Math.max(lblImagen.getWidth(), 180) - 8, maxH = Math.max(lblImagen.getHeight(), 110) - 8;
+        double escala = Math.min(1.0, Math.min((double) maxW / img.getWidth(), (double) maxH / img.getHeight()));
+        lblImagen.setText("");
+        lblImagen.setIcon(new javax.swing.ImageIcon(img.getScaledInstance(Math.max(1, (int) (img.getWidth() * escala)),
+                Math.max(1, (int) (img.getHeight() * escala)), java.awt.Image.SCALE_SMOOTH)));
     }
 
     /**
@@ -287,19 +323,36 @@ public class frmEmpresa extends javax.swing.JDialog {
         for (int i = 0; i < CLAVES.length; i++) {
             config.Modificar("Empresa", CLAVES[i], campos[i].getText().trim());
         }
+        try {
+            if (logoNuevo != null) {
+                impresion.Logo.guardar(logoNuevo);
+            } else if (quitarLogo) {
+                impresion.Logo.quitar();
+            }
+        } catch (java.io.IOException ex) {
+            javax.swing.JOptionPane.showMessageDialog(this, "No se pudo guardar el logo:\n" + ex.getMessage(),
+                    "Datos de Empresa", javax.swing.JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         javax.swing.JOptionPane.showMessageDialog(this, "Datos de la empresa guardados",
                 campos[0].getText().trim(), javax.swing.JOptionPane.INFORMATION_MESSAGE);
         this.setVisible(false);
     }//GEN-LAST:event_btnBuscarActionPerformed
 
     private void lblSeleccionar2MouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblSeleccionar2MouseClicked
-
+        javax.swing.JFileChooser fc = new javax.swing.JFileChooser();
+        fc.setDialogTitle("Logo de la empresa");
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Imágenes (PNG, JPG, GIF, BMP)",
+                "png", "jpg", "jpeg", "gif", "bmp"));
+        if (fc.showOpenDialog(this) == javax.swing.JFileChooser.APPROVE_OPTION) {
+            elegirLogo(fc.getSelectedFile().toPath());
+        }
     }//GEN-LAST:event_lblSeleccionar2MouseClicked
 
     private void lblBorrarMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblBorrarMouseClicked
-        // TODO add your handling code here:
-        lblImagen.setText("Presiona Editar para buscar una imagen...");
-        lblImagen.setIcon(null);
+        logoNuevo = null;
+        quitarLogo = true;
+        mostrarLogo(null);
     }//GEN-LAST:event_lblBorrarMouseClicked
 
     /**

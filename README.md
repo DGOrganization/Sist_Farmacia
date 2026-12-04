@@ -45,7 +45,7 @@ Ejecutar, en este orden, sobre una base vacía (`db_farmacia`) con un usuario ad
 |---|---|
 | `src/modelo/bd_SistFarmaciaRespaldo.sql` | Esquema y datos (respaldo de abril de 2017). |
 | `src/modelo/bd_SistFarmaciaFunciones.sql` | Funciones actualizadas después del respaldo. |
-| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final, numeración de documentos, usuarios, ajustes de inventario, compras y unidades, alertas, bodegas y traslados, historial y actualización de precios, importación desde Excel. Idempotente. |
+| `src/modelo/bd_SistFarmaciaMejoras.sql` | Mejoras 2026: contraseñas bcrypt, movimientos, tipos de venta, menús y permisos, secuencias, turnos de caja, consumidor final, numeración de documentos, usuarios, ajustes de inventario, compras y unidades, alertas, bodegas y traslados, historial y actualización de precios, importación desde Excel, reportes y kárdex, lotes y vencimientos, devoluciones parciales y cajas. Idempotente. |
 | `src/modelo/bd_SistFarmaciaDistritos.sql` | División territorial vigente (14 departamentos, 44 municipios, 262 distritos) y migración de las direcciones. Idempotente. |
 
 ```bash
@@ -103,6 +103,49 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
 - **Cerrar Turno** pide el efectivo contado, muestra en vivo si sobra o falta, pide una observación si hay diferencia y
   guarda el cierre; después ofrece imprimir el corte con espacio para las firmas.
 - **Anular una venta** devuelve los productos al inventario y registra la devolución del efectivo en el turno abierto.
+- **Inicio > Cambiar de Caja** elige en qué caja vende este equipo (se guarda en `Terminal.properties`), muestra qué
+  cajas están abiertas y por quién y, con permiso de Caja, agrega cajas nuevas. La barra inferior del menú muestra la
+  caja actual.
+
+## Devoluciones
+- **Consultas > Ventas > Devolución**: el cliente regresa una parte de lo que compró. Se escribe la cantidad de cada
+  producto (no más de lo vendido menos lo ya devuelto) y el motivo; el total se calcula en vivo. Los productos vuelven
+  a la existencia **al mismo lote del que salieron** y el efectivo sale del turno abierto de la caja del equipo
+  (aparece en el corte como devolución). Se imprime un comprobante con espacio para la firma del cliente.
+- Una venta con devoluciones parciales ya no se puede anular completa; una venta anulada no admite devoluciones.
+
+## Lotes y vencimientos
+- En **Compras**, el editor de cada producto pide (opcional) el **lote** y su **vencimiento**. La base rechaza un lote sin
+  vencimiento, un lote ya vencido o el mismo lote con otra fecha.
+- Al vender sale primero lo que no tiene lote y luego el **lote que vence antes** (FEFO). El vencimiento del producto
+  es el del lote más próximo, y las alertas muestran cada lote por separado ("producto - lote X").
+- Los traslados llevan los lotes a la otra bodega, la anulación de una compra retira su lote y el ajuste de inventario
+  descuenta también por lote.
+- **Consultas > Lotes y Vencimientos**: existencia de cada lote con días para vencer (rojo vencido, naranja por
+  vencer), compra y proveedor de origen, búsqueda y Excel. *Movimientos del lote* (o doble clic) muestra su
+  trazabilidad: la compra y cada venta, con documento y cliente.
+
+## Reportes y kárdex
+- Todos los reportes del menú **Reportes** usan la misma pantalla: filtros (período, bodega, categoría o producto
+  según el reporte), *Generar*, búsqueda en el resultado, totales al pie, **vista previa e impresión** (carta vertical u
+  horizontal, con el logo y los datos de la empresa, número de página y fecha) y **exportación a Excel**.
+  - **Compras**: facturas del período con proveedor, productos, total y estado (las anuladas no suman).
+  - **Ventas**: por documento (con lo devuelto), por producto (cantidad, venta, costo y ganancia) y por día (total,
+    anulado, devoluciones y neto).
+  - **Movimientos**: resumen por producto (existencia inicial, entradas, salidas y final) y kárdex detallado.
+  - **Cortes de Caja**: cada turno con fondo, ventas, devoluciones, entradas, salidas, esperado, contado y diferencia.
+  - **Bodegas y Costos**: existencias valoradas al último costo y a precio de venta.
+  - **Lista de Precios**, **Clientes** (compras y total del período) y **Proveedores**.
+- **Consultas > Movimientos** es el **kárdex** de un producto: existencia inicial del período, cada compra, venta,
+  anulación, devolución, ajuste, traslado e importación con su documento, usuario y el **saldo** después de cada
+  movimiento.
+
+## Ayuda
+- **Manual de usuario** con índice de todas las opciones, incluido en el programa.
+- **Actualizaciones**: compara la versión del programa con la de las funciones de la base de datos (`versionbd()`).
+  Si la base es anterior, la barra de menús muestra **⚠ La base de datos necesita actualizarse** y la opción abre el
+  asistente para actualizarla sin borrar datos.
+- **Acerca de**: versión, empresa, base de datos, Java y carpeta de datos.
 
 ## Ventas y documentos
 - **Consumidor final**: la venta empieza sin cliente; el Ticket y la Factura se emiten así. Para elegir un cliente se
@@ -124,6 +167,13 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
 - Validez fiscal: la factura y el crédito fiscal impresos en hoja blanca sirven como comprobante interno. Para efectos
   tributarios deben imprimirse en los formularios autorizados por el Ministerio de Hacienda o emitirse como documento
   tributario electrónico (DTE); el formato puede ajustarse al talonario de la farmacia.
+
+## Roles y empresa
+- **Configuración > Roles**: cada pestaña (Operaciones, Consultas, Procesos, Reportes, Configuración) lista sus opciones
+  con ✔ o ✘. Al elegir una, la casilla *Acceso* muestra y cambia su permiso; doble clic lo alterna y *Marcar Todos*
+  marca o desmarca todo. *Guardar* aplica los permisos al rol; se ven al volver a iniciar sesión.
+- **Configuración > Datos de Empresa**: además de los datos, el **logo** (PNG, JPG, GIF o BMP) que aparece en los
+  reportes impresos; se copia como `logo.png` a la carpeta de datos.
 
 ## Usuarios
 - **Configuración > Usuarios** lista los usuarios con su empleado, rol y estado, con búsqueda. *Nuevo* y *Editar*
@@ -203,6 +253,10 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
 - Usa `pg_dump`/`pg_restore` de PostgreSQL: los busca en `respaldo.pgbin` de `sistfarmacia.properties`, en el PATH, en
   `C:\Program Files\PostgreSQL\<versión>\bin` o, si PostgreSQL corre en Docker, dentro del contenedor (`respaldo.docker`,
   `farmacia-db` por defecto). Deben ser de la misma versión que el servidor o más nuevos.
+- **Respaldo automático diario** (por equipo): al marcarlo, poco después de iniciar sesión y luego cada hora se
+  comprueba si ya existe el respaldo del día (`auto_…`) y, si falta, se crea en segundo plano. Se conservan los últimos
+  N respaldos automáticos (10 por defecto); los manuales y los de antes de restaurar no se borran. La pantalla muestra
+  el resultado del último.
 
 ## Qué cambió respecto de `master` (2017)
 
@@ -300,8 +354,11 @@ crédito fiscal solo para clientes con NRC, NIT y giro, el alta, edición y baja
 Administrador protegido), los ajustes y conteos de inventario sin existencias negativas, mover y borrar categorías, el
 registro de compras con factura única, su anulación (rechazada si ya se vendió lo comprado), las unidades de medida,
 que ninguna venta deje existencias negativas, las alertas de vencimiento y mínimo, bodegas y traslados (sin pasar de
-la existencia y sin duplicar el producto en el destino), la actualización de precios con su historial y la
-importación desde Excel (producto nuevo, reimportación sin cambios y filas con error).
+la existencia y sin duplicar el producto en el destino), la actualización de precios con su historial, la
+importación desde Excel (producto nuevo, reimportación sin cambios y filas con error), los lotes (validaciones,
+venta por vencimiento, alerta por lote, traslado, anulación de compra y trazabilidad), la devolución parcial (cantidad
+máxima, regreso al lote, efectivo en el corte y bloqueo de la anulación), el saldo del kárdex, todos los reportes y la
+creación de cajas.
 El JAR queda como artefacto descargable de cada ejecución. Un tercer trabajo, en Windows, arma con `jpackage` el
 instalador `.exe` y la versión portátil `.zip`, ambos con su propio Java, y los deja como artefacto
 **instalador-windows**.

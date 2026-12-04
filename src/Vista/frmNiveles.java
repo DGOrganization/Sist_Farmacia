@@ -33,6 +33,96 @@ public class frmNiveles extends javax.swing.JInternalFrame {
         controlador = new Nivel_controlador();
         nivelList = controlador.Obtener(true);
         cargarDatos(nivelList);
+        ajustarPantalla();
+    }
+
+    private boolean actualizandoCasilla;
+
+    /**
+     * Ajustes de 2026: cada lista muestra con una marca si la opción está permitida; al elegir una
+     * opción (con el ratón o el teclado) la casilla "Acceso" refleja y cambia su permiso; doble clic
+     * alterna el permiso; "Marcar Todos" marca o desmarca todas. Las casillas "Modificacion" y
+     * "Eliminar" no tenían efecto en ninguna pantalla y se ocultan.
+     */
+    private void ajustarPantalla() {
+        javax.swing.JList<?>[] listas = {jlOperaciones, jlConsultas, jlProcesos, jlReportes, jlAdministracion};
+        javax.swing.JCheckBox[] casillas = {chkPermisoOp, chkPermisoCo, chkPermisoPro, chkPermisoRe, chkPermisoAd};
+        String[] nombres = {"Operaciones", "Consultas", "Procesos", "Reportes", "Configuracion"};
+        for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{jCheckBox5, jCheckBox6, jCheckBox7, jCheckBox8, jCheckBox9,
+            jCheckBox10, jCheckBox11, jCheckBox12, jCheckBox15, jCheckBox16}) {
+            c.setVisible(false);
+        }
+        for (int i = 0; i < listas.length; i++) {
+            @SuppressWarnings("unchecked")
+            javax.swing.JList<Menu> lista = (javax.swing.JList<Menu>) listas[i];
+            javax.swing.JCheckBox casilla = casillas[i];
+            lista.setName("jl" + nombres[i]);
+            casilla.setName("chk" + nombres[i]);
+            casilla.setEnabled(false);
+            lista.setCellRenderer(new javax.swing.DefaultListCellRenderer() {
+                @Override
+                public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> l, Object valor, int indice,
+                        boolean seleccionado, boolean foco) {
+                    super.getListCellRendererComponent(l, valor, indice, seleccionado, foco);
+                    if (valor instanceof Menu m) {
+                        setText((m.isPermiso() ? "\u2714  " : "\u2718  ") + m.getNombre());
+                        if (!seleccionado) {
+                            setForeground(m.isPermiso() ? new java.awt.Color(0x2E, 0x7D, 0x32) : java.awt.Color.GRAY);
+                        }
+                    }
+                    return this;
+                }
+            });
+            lista.addListSelectionListener(e -> {
+                if (!e.getValueIsAdjusting()) {
+                    Menu m = lista.getSelectedValue();
+                    actualizandoCasilla = true;
+                    casilla.setEnabled(m != null);
+                    casilla.setSelected(m != null && m.isPermiso());
+                    actualizandoCasilla = false;
+                }
+            });
+            casilla.addItemListener(e -> {
+                Menu m = lista.getSelectedValue();
+                if (!actualizandoCasilla && m != null) {
+                    m.setPermiso(casilla.isSelected());
+                    lista.repaint();
+                }
+            });
+            lista.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (e.getClickCount() == 2 && lista.getSelectedValue() != null) {
+                        casilla.setSelected(!lista.getSelectedValue().isPermiso());
+                    }
+                }
+            });
+        }
+        jLabel2.setName("lblMarcarTodos");
+        jLabel2.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        jLabel2.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                marcarTodos();
+            }
+        });
+    }
+
+    /** Marca todas las opciones del rol; si ya estaban todas marcadas, las desmarca. */
+    void marcarTodos() {
+        javax.swing.JList<?>[] listas = {jlOperaciones, jlConsultas, jlProcesos, jlReportes, jlAdministracion};
+        java.util.List<Menu> todos = new ArrayList<>();
+        for (javax.swing.JList<?> l : listas) {
+            for (int i = 0; i < l.getModel().getSize(); i++) {
+                todos.add((Menu) l.getModel().getElementAt(i));
+            }
+        }
+        boolean marcar = todos.stream().anyMatch(m -> !m.isPermiso());
+        todos.forEach(m -> m.setPermiso(marcar));
+        for (javax.swing.JList<?> l : listas) {
+            l.clearSelection();
+            l.repaint();
+        }
     }
 
     private void cargarDatos(List<Nivel> lista) {
@@ -52,17 +142,17 @@ public class frmNiveles extends javax.swing.JInternalFrame {
         DefaultListModel modeloAd = new DefaultListModel();
         if (cboNiveles.getSelectedIndex() > -1) {
             Nivel nivel = nivelList.get(nivelList.indexOf(cboNiveles.getSelectedItem()));
-            nivel.getMenus().stream().forEach(datos -> {           
-                if (datos.getModulo().getNombre().toUpperCase().equals("operaciones".toUpperCase())) {
-                    modeloOp.addElement(datos);
-                } else if (datos.getModulo().getNombre().toUpperCase().equals("consultas".toUpperCase())) {
-                    modeloCo.addElement(datos);
-                } else if (datos.getModulo().getNombre().toUpperCase().equals("procesos".toUpperCase())) {
-                    modeloCo.addElement(datos);
-                } else if (datos.getModulo().getNombre().toUpperCase().equals("reportes".toUpperCase())) {
-                    modeloRe.addElement(datos);
-                } else if (datos.getModulo().getNombre().toUpperCase().equals("sistema".toUpperCase()) || datos.getModulo().getNombre().toUpperCase().equals("procesos".toUpperCase())) {
-                    modeloAd.addElement(datos);
+            // Cada opción en la lista de su menú (antes Procesos caía en Consultas y Configuración
+            // -el antiguo "Sistema"- no aparecía, por lo que no se podían asignar esos permisos).
+            nivel.getMenus().stream().forEach(datos -> {
+                String modulo = datos.getModulo() == null ? "" : Ui.normalizar(datos.getModulo().getNombre());
+                switch (modulo) {
+                    case "operaciones" -> modeloOp.addElement(datos);
+                    case "consultas" -> modeloCo.addElement(datos);
+                    case "procesos" -> modeloPro.addElement(datos);
+                    case "reportes" -> modeloRe.addElement(datos);
+                    case "configuracion", "sistema" -> modeloAd.addElement(datos);
+                    default -> { }
                 }
             });
             
@@ -976,42 +1066,27 @@ public class frmNiveles extends javax.swing.JInternalFrame {
     }//GEN-LAST:event_jlReportesValueChanged
 
     private void jlReportesMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jlReportesMouseClicked
-        // TODO add your handling code here:
-        Menu menu = jlReportes.getSelectedValue();
-        chkPermisoRe.setSelected(menu.isPermiso());
+        // La casilla "Acceso" se actualiza al cambiar la selección (ver ajustarPantalla).
     }//GEN-LAST:event_jlReportesMouseClicked
 
     private void jlConsultasMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jlConsultasMouseClicked
-        // TODO add your handling code here:
-        Menu menu = jlConsultas.getSelectedValue();
-        chkPermisoCo.setSelected(menu.isPermiso());
+        // La casilla "Acceso" se actualiza al cambiar la selección (ver ajustarPantalla).
     }//GEN-LAST:event_jlConsultasMouseClicked
 
     private void jlProcesosMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jlProcesosMouseClicked
-        // TODO add your handling code here:
-        Menu menu = jlProcesos.getSelectedValue();
-        chkPermisoPro.setSelected(menu.isPermiso());
+        // La casilla "Acceso" se actualiza al cambiar la selección (ver ajustarPantalla).
     }//GEN-LAST:event_jlProcesosMouseClicked
 
     private void chkPermisoCoItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_chkPermisoCoItemStateChanged
-        // TODO add your handling code here:
-        if(jlConsultas.getSelectedIndex() > -1){
-            jlConsultas.getSelectedValue().setPermiso(chkPermisoCo.isSelected());
-        }
+        // El permiso se cambia en el listener agregado en ajustarPantalla().
     }//GEN-LAST:event_chkPermisoCoItemStateChanged
 
     private void chkPermisoProItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_chkPermisoProItemStateChanged
-        // TODO add your handling code here:
-        if(jlProcesos.getSelectedIndex() > -1){
-            jlProcesos.getSelectedValue().setPermiso(chkPermisoPro.isSelected());
-        }
+        // El permiso se cambia en el listener agregado en ajustarPantalla().
     }//GEN-LAST:event_chkPermisoProItemStateChanged
 
     private void chkPermisoReItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_chkPermisoReItemStateChanged
-        // TODO add your handling code here:
-        if(jlReportes.getSelectedIndex() > -1){
-            jlReportes.getSelectedValue().setPermiso(chkPermisoRe.isSelected());
-        }
+        // El permiso se cambia en el listener agregado en ajustarPantalla().
     }//GEN-LAST:event_chkPermisoReItemStateChanged
 
     private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed

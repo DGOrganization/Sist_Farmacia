@@ -49,10 +49,9 @@ public class frmMenu extends javax.swing.JFrame {
         Timer t = new Timer(100, updateClockAction);
         t.start();
         tblSesion.setFloatable(false);
-        jMenuCaja.setVisible(false);
-        jMenuAyuda.setVisible(false);
-        // Opciones sin funcionalidad programada (desde 2017): ocultas hasta implementarlas.
-        menuReportes.setVisible(false);
+        mostrarCaja();
+        avisarBaseDesactualizada();
+        RespaldoAutomatico.iniciar();
     }
 
     /**
@@ -820,20 +819,7 @@ public class frmMenu extends javax.swing.JFrame {
     }//GEN-LAST:event_jMenuConsCajaActionPerformed
 
     private void jMenuMovimientoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuMovimientoActionPerformed
-        // TODO add your handling code here:
-        frmConsulMovi frmCMov = new frmConsulMovi();
-        frmCMov.pack();
-        desktop.add(frmCMov);
-                if(frmCMov.isVisible()){
-            System.out.println("Esta abierto");
-        } else {            
-            frmCMov.setVisible(true);
-        }
-        try {
-            frmCMov.setMaximum(true);
-        } catch (PropertyVetoException ex) {
-            Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
-        }
+        abrir(new frmReporte("Kárdex de inventario", Reportes.KARDEX));
     }//GEN-LAST:event_jMenuMovimientoActionPerformed
 
     private void jMenuAjusteInvActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuAjusteInvActionPerformed
@@ -975,7 +961,10 @@ public class frmMenu extends javax.swing.JFrame {
     final javax.swing.JMenuItem miBodegas = new javax.swing.JMenuItem("Bodegas");
     final javax.swing.JMenuItem miRespaldo = new javax.swing.JMenuItem("Respaldo de Datos");
     final javax.swing.JMenuItem miBaseDatos = new javax.swing.JMenuItem("Base de Datos");
+    final javax.swing.JMenuItem miLotes = new javax.swing.JMenuItem("Lotes y Vencimientos");
     final javax.swing.JButton btnAlertas = new javax.swing.JButton();
+    final javax.swing.JButton btnBaseDatos = new javax.swing.JButton();
+    final javax.swing.JLabel lblCaja = new javax.swing.JLabel();
 
     /**
      * Agrega las opciones nuevas a los menús. Empiezan desactivadas: los permisos del rol
@@ -984,7 +973,7 @@ public class frmMenu extends javax.swing.JFrame {
     private void agregarOpciones2026() {
         java.util.Map<javax.swing.JMenuItem, String> iconos = java.util.Map.of(miAlertas, "inventario16.png",
                 miTraslados, "inventario16.png", miBodegas, "inventario16.png", miRespaldo, "save24.png",
-                miBaseDatos, "config24.png");
+                miBaseDatos, "config24.png", miLotes, "fecha16.png");
         iconos.forEach((item, icono) -> {
             java.net.URL url = getClass().getResource("/Iconos/" + icono);
             if (url != null) {
@@ -998,18 +987,50 @@ public class frmMenu extends javax.swing.JFrame {
         miBodegas.setName("miBodegas");
         miRespaldo.setName("miRespaldo");
         miBaseDatos.setName("miBaseDatos");
+        miLotes.setName("miLotes");
         menuConsultas.add(miAlertas, menuConsultas.getPopupMenu().getComponentIndex(jMenuMovimiento) + 1);
+        menuConsultas.add(miLotes, menuConsultas.getPopupMenu().getComponentIndex(miAlertas) + 1);
         menuProcesos.add(miTraslados, menuProcesos.getPopupMenu().getComponentIndex(jMenuCategorias) + 1);
         menuSistema.add(miBodegas, menuSistema.getPopupMenu().getComponentIndex(jMenuAdCategorias) + 1);
         menuSistema.add(miRespaldo);
         menuSistema.add(miBaseDatos);
         miAlertas.addActionListener(e -> abrir(new frmAlertas()));
+        miLotes.addActionListener(e -> abrir(new frmLotes()));
         miTraslados.addActionListener(e -> abrir(new frmTraslados()));
         miBodegas.addActionListener(e -> abrir(new frmBodegas()));
         miRespaldo.addActionListener(e -> abrir(new frmRespaldo()));
         miBaseDatos.addActionListener(e -> frmBaseDatos.mostrar(this));
         smProcExportar.addActionListener(e -> ExcelInventario.exportar(this));
         jMenuImportar.addActionListener(e -> abrir(new frmImportarExcel()));
+
+        // Inicio > Cambiar de Caja y menú Ayuda.
+        jMenuCaja.addActionListener(e -> {
+            if (frmCambiarCaja.mostrar(this, smCorteCaja.isEnabled())) {
+                mostrarCaja();
+            }
+        });
+        jMenuItem1.addActionListener(e -> frmAyuda.manual(this));
+        jMenuItem2.addActionListener(e -> {
+            frmAyuda.actualizaciones(this);
+            btnBaseDatos.setVisible(!frmAyuda.baseDatosAlDia());
+        });
+        jMenuItem3.addActionListener(e -> frmAyuda.acercaDe(this));
+        jMenuItem1.setName("miManual");
+        jMenuItem2.setName("miActualizaciones");
+        jMenuItem3.setName("miAcercaDe");
+        jMenuCaja.setName("miCambiarCaja");
+
+        // Reportes (2026): todos usan la pantalla común frmReporte.
+        smReportCompras.addActionListener(e -> abrir(new frmReporte("Reporte de compras", Reportes.COMPRAS)));
+        smReportVentas.addActionListener(e -> abrir(new frmReporte("Reporte de ventas", Reportes.VENTAS_DOCUMENTO,
+                Reportes.VENTAS_PRODUCTO, Reportes.VENTAS_DIA)));
+        jMenuMovimientos.addActionListener(e -> abrir(new frmReporte("Reporte de movimientos",
+                Reportes.MOVIMIENTOS_RESUMEN, Reportes.KARDEX)));
+        smReporCortes.addActionListener(e -> abrir(new frmReporte("Reporte de cortes de caja", Reportes.CORTES)));
+        smReportBodegas.addActionListener(e -> abrir(new frmReporte("Bodegas y costos", Reportes.BODEGAS)));
+        smReportPrecios.addActionListener(e -> abrir(new frmReporte("Lista de precios", Reportes.PRECIOS)));
+        smReportClientes.addActionListener(e -> abrir(new frmReporte("Reporte de clientes", Reportes.CLIENTES)));
+        jMenuProveedores.addActionListener(e -> abrir(new frmReporte("Reporte de proveedores", Reportes.PROVEEDORES)));
 
         // Aviso de alertas de inventario a la derecha de la barra de menús.
         btnAlertas.setName("btnAlertas");
@@ -1019,7 +1040,53 @@ public class frmMenu extends javax.swing.JFrame {
         btnAlertas.setToolTipText("Productos vencidos, agotados, por vencer o bajo el mínimo");
         btnAlertas.addActionListener(e -> miAlertas.doClick());
         jmbPrincipal.add(javax.swing.Box.createHorizontalGlue());
+        jmbPrincipal.add(btnBaseDatos);
         jmbPrincipal.add(btnAlertas);
+
+        btnBaseDatos.setName("btnBaseDatos");
+        btnBaseDatos.setVisible(false);
+        btnBaseDatos.setFocusable(false);
+        btnBaseDatos.setForeground(new java.awt.Color(0xC6, 0x28, 0x28));
+        btnBaseDatos.setText("\u26A0 La base de datos necesita actualizarse");
+        btnBaseDatos.addActionListener(e -> jMenuItem2.doClick());
+
+        lblCaja.setName("lblCaja");
+        tblSesion.add(new javax.swing.JToolBar.Separator());
+        tblSesion.add(lblCaja);
+    }
+
+    /** Muestra en la barra inferior la caja en la que vende este equipo. */
+    private void mostrarCaja() {
+        int caja = configuracion.Terminal.getCaja();
+        String nombre = "Caja " + caja;
+        try {
+            Object n = modelo.Consulta.valor("SELECT nombre FROM cajas WHERE id = ?", caja);
+            if (n != null) {
+                nombre = n.toString();
+            }
+        } catch (java.sql.SQLException ex) {
+            // se muestra el número
+        }
+        lblCaja.setText(" " + nombre + " ");
+    }
+
+    /** Aviso (no bloqueante) si la base de datos no tiene las funciones que espera esta versión. */
+    private void avisarBaseDesactualizada() {
+        new javax.swing.SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() {
+                return frmAyuda.baseDatosAlDia();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    btnBaseDatos.setVisible(!get());
+                } catch (Exception ex) {
+                    btnBaseDatos.setVisible(false);
+                }
+            }
+        }.execute();
     }
 
     /** Cuenta las alertas en segundo plano al entrar y cada 10 minutos (solo si el rol puede verlas). */
@@ -1051,10 +1118,10 @@ public class frmMenu extends javax.swing.JFrame {
         new Timer(10 * 60 * 1000, e -> contar.run()).start();
     }
 
-    /** Abre una ventana interna; si ya hay una del mismo tipo abierta, la trae al frente. */
+    /** Abre una ventana interna; si ya hay una del mismo tipo y título abierta, la trae al frente. */
     void abrir(JInternalFrame nueva) {
         for (JInternalFrame f : desktop.getAllFrames()) {
-            if (f.getClass() == nueva.getClass() && f.isVisible()) {
+            if (f.getClass() == nueva.getClass() && java.util.Objects.equals(f.getTitle(), nueva.getTitle()) && f.isVisible()) {
                 nueva.dispose();
                 try {
                     f.setIcon(false);

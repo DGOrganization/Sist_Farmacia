@@ -1,0 +1,134 @@
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+body { font-family: sans-serif; font-size: 12pt; margin: 14px; }
+h1 { font-size: 20pt; color: #1565C0; }
+h2 { font-size: 15pt; color: #1565C0; margin-top: 18px; }
+h3 { font-size: 12pt; margin-bottom: 2px; }
+td { vertical-align: top; padding: 3px; }
+.nota { background-color: #FFF8E1; padding: 6px; }
+</style>
+</head>
+<body>
+<h1>Sistema de Farmacia - Manual de usuario</h1>
+<p>Este manual describe cómo usar cada opción del menú. Las opciones que aparecen desactivadas
+no están permitidas para su rol: el administrador las habilita en <b>Configuración &gt; Administrar &gt; Roles</b>.</p>
+
+<p><b>Contenido:</b>
+<a href="#inicio">Inicio</a> ·
+<a href="#operaciones">Operaciones</a> ·
+<a href="#consultas">Consultas</a> ·
+<a href="#procesos">Procesos</a> ·
+<a href="#reportes">Reportes</a> ·
+<a href="#configuracion">Configuración</a> ·
+<a href="#lotes">Lotes y vencimientos</a> ·
+<a href="#problemas">Problemas frecuentes</a></p>
+
+<a name="inicio"></a>
+<h2>1. Inicio</h2>
+<h3>Cambiar de Usuario</h3>
+<p>Cierra la sesión y vuelve a la pantalla de ingreso.</p>
+<h3>Cambiar de Caja</h3>
+<p>Elige en qué caja vende <b>este equipo</b>. Cada caja tiene sus propios turnos y cortes. La lista muestra si
+la caja está abierta, desde cuándo y quién la abrió. Con permiso de <i>Operaciones &gt; Caja</i> se pueden
+agregar cajas nuevas (por ejemplo, una por cada computadora de la farmacia).</p>
+
+<a name="operaciones"></a>
+<h2>2. Operaciones</h2>
+<h3>Clientes y Proveedores</h3>
+<p>Registro de datos personales, teléfonos y dirección (departamento, municipio y distrito). Para emitir
+<b>Crédito Fiscal</b> el cliente necesita NRC, NIT y giro.</p>
+<h3>Artículos</h3>
+<p>Productos, su categoría, unidad, bodega, existencia mínima y precios de venta.</p>
+<h3>Compras</h3>
+<p>Registre la factura del proveedor y los productos recibidos con su costo. Si el producto tiene
+<b>lote y vencimiento</b>, escríbalos en la fila: el sistema lleva la existencia de cada lote y vende primero el
+que vence antes. Una compra se puede anular desde <i>Consultas &gt; Compras</i> (se descuenta la existencia).</p>
+<h3>Ventas</h3>
+<p>Busque los productos, indique la cantidad y cobre. El documento puede ser Ticket, Factura o Crédito Fiscal;
+sin cliente se vende a <i>Consumidor final</i>. El sistema no permite vender más de lo que hay en existencia.
+La caja debe estar abierta.</p>
+<h3>Inventario Inicial</h3>
+<p>Conteo físico: escriba lo que hay en estantería y el sistema registra la diferencia como ajuste.</p>
+<h3>Caja</h3>
+<p>Apertura con el fondo inicial, entradas y salidas de efectivo, corte del día y cierre del turno con el
+efectivo contado. La diferencia (faltante o sobrante) queda registrada.</p>
+
+<a name="consultas"></a>
+<h2>3. Consultas</h2>
+<table border="0">
+<tr><td><b>Compras</b></td><td>Facturas de compra con su detalle; anular una compra.</td></tr>
+<tr><td><b>Ventas</b></td><td>Documentos emitidos, reimpresión, anulación completa y <b>devolución parcial</b>
+(se eligen los productos y cantidades que regresan; el efectivo sale de la caja abierta y la existencia vuelve al
+lote del que salió).</td></tr>
+<tr><td><b>Ajuste de Inventario</b></td><td>Entradas y salidas manuales con su motivo.</td></tr>
+<tr><td><b>Corte de Caja</b></td><td>Resumen de la caja por día y reimpresión del corte.</td></tr>
+<tr><td><b>Movimientos</b></td><td><b>Kárdex</b>: cada entrada y salida de un producto (compras, ventas, anulaciones,
+devoluciones, ajustes, traslados, importaciones) con la existencia después de cada movimiento.</td></tr>
+<tr><td><b>Alertas de Inventario</b></td><td>Productos vencidos, por vencer, agotados o bajo el mínimo. Un aviso en la
+barra de menús indica cuántas alertas hay.</td></tr>
+<tr><td><b>Lotes y Vencimientos</b></td><td>Existencia de cada lote, su vencimiento y a quién se vendió.</td></tr>
+</table>
+
+<a name="procesos"></a>
+<h2>4. Procesos</h2>
+<table border="0">
+<tr><td><b>Actualización de Precios</b></td><td>Cambiar precios por porcentaje o margen sobre el costo, con historial
+para deshacer.</td></tr>
+<tr><td><b>Exportar / Importar desde Excel</b></td><td>Lista de productos con existencias y precios en un .xlsx; al
+importar se muestra una vista previa de lo que cambiará antes de aplicarlo.</td></tr>
+<tr><td><b>Ajustar Categorías</b></td><td>Mover productos de una categoría a otra.</td></tr>
+<tr><td><b>Traslado entre Bodegas</b></td><td>Pasar existencias de una bodega a otra (los lotes viajan con el producto).</td></tr>
+</table>
+
+<a name="reportes"></a>
+<h2>5. Reportes</h2>
+<p>Todos los reportes tienen los mismos controles: elija el período (y la bodega, categoría o producto cuando aplica),
+presione <b>Generar</b>, filtre con <b>Buscar</b> y use <b>Vista previa / Imprimir</b> o <b>Exportar a Excel</b>.
+Para obtener un PDF, imprima en la impresora <i>Microsoft Print to PDF</i>. Los totales se calculan con las filas
+visibles; los documentos anulados aparecen en rojo y no suman.</p>
+<table border="0">
+<tr><td><b>Compras</b></td><td>Facturas del período por proveedor.</td></tr>
+<tr><td><b>Ventas</b></td><td>Por documento, por producto (con costo y ganancia) o por día.</td></tr>
+<tr><td><b>Movimientos</b></td><td>Existencia inicial, entradas, salidas y existencia final de cada producto, o el kárdex
+detallado.</td></tr>
+<tr><td><b>Cortes de Caja</b></td><td>Turnos con fondo, ventas, devoluciones, entradas, salidas, efectivo esperado,
+contado y diferencia.</td></tr>
+<tr><td><b>Bodegas y Costos</b></td><td>Existencias valoradas al último costo de compra y al precio de venta.</td></tr>
+<tr><td><b>Lista de Precios</b></td><td>Precios de venta por categoría y bodega.</td></tr>
+<tr><td><b>Clientes / Proveedores</b></td><td>Datos de contacto y cuánto compraron o se les compró en el período.</td></tr>
+</table>
+
+<a name="configuracion"></a>
+<h2>6. Configuración</h2>
+<table border="0">
+<tr><td><b>Usuarios y Roles</b></td><td>Cada usuario tiene un rol; el rol define qué opciones del menú puede usar.
+Debe quedar al menos un administrador activo.</td></tr>
+<tr><td><b>Datos de Empresa</b></td><td>Nombre, dirección, NIT, NRC, teléfonos y <b>logo</b>. El logo aparece en los
+reportes impresos.</td></tr>
+<tr><td><b>Configurar Impresora</b></td><td>Impresora de tickets (ancho del rollo) y de documentos en hoja carta.</td></tr>
+<tr><td><b>Unidades, Categorías y Bodegas</b></td><td>Catálogos usados por los productos.</td></tr>
+<tr><td><b>Respaldo de Datos</b></td><td>Copia completa de la base de datos en un archivo y restauración. Puede activar
+el <b>respaldo automático diario</b> y cuántas copias conservar.</td></tr>
+<tr><td><b>Base de Datos</b></td><td>Conexión al servidor, creación de una base nueva y actualización de la existente.</td></tr>
+</table>
+
+<a name="lotes"></a>
+<h2>7. Lotes y vencimientos</h2>
+<p>Cuando una compra trae número de lote y fecha de vencimiento, el sistema guarda la existencia de ese lote.
+Al vender, descuenta primero del lote que <b>vence antes</b> (primero en vencer, primero en salir). La fecha de
+vencimiento del producto es la del lote con existencia más próximo a vencer, y las alertas avisan por cada lote.
+Las anulaciones y devoluciones regresan la cantidad al mismo lote del que salió.</p>
+
+<a name="problemas"></a>
+<h2>8. Problemas frecuentes</h2>
+<p class="nota"><b>Una opción nueva del menú aparece desactivada:</b> la base de datos no tiene todavía los permisos de
+esa opción. Use <b>Ayuda &gt; Actualizaciones</b> (o Configuración &gt; Base de Datos &gt; Actualizar) y vuelva a
+iniciar sesión.</p>
+<p class="nota"><b>No se puede conectar a la base de datos:</b> verifique que el servidor PostgreSQL esté encendido
+(en Docker: <code>docker start farmacia-db</code>) y los datos en Configuración &gt; Base de Datos.</p>
+<p class="nota"><b>"La caja está cerrada":</b> abra la caja en Operaciones &gt; Caja, o elija otra caja en
+Inicio &gt; Cambiar de Caja.</p>
+</body>
+</html>

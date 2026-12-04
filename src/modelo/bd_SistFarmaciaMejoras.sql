@@ -165,6 +165,7 @@ INSERT INTO tmp_menu_actual VALUES
   ('Operaciones', 'Caja', 7),
   ('Consultas', 'Compras', 1), ('Consultas', 'Ventas', 2), ('Consultas', 'Ajuste de Inventario', 3),
   ('Consultas', 'Corte de Caja', 4), ('Consultas', 'Movimientos', 5), ('Consultas', 'Alertas de Inventario', 6),
+  ('Consultas', 'Lotes y Vencimientos', 7),
   ('Procesos', 'Actualizacion de Precios', 1), ('Procesos', 'Exportar a Excel', 2),
   ('Procesos', 'Importar desde Excel', 3), ('Procesos', 'Ajustar Categorias', 4),
   ('Procesos', 'Traslado entre Bodegas', 5),
@@ -307,8 +308,31 @@ BEGIN
 END
 $BODY$ LANGUAGE plpgsql;
 
+-- Devoluciones parciales (Consultas > Ventas > Devolución): el cliente regresa una parte de
+-- lo comprado; el efectivo sale del turno abierto. Las anulaciones completas siguen en ventas.
+CREATE TABLE IF NOT EXISTS public.devoluciones (
+    id serial PRIMARY KEY,
+    idventa bigint NOT NULL REFERENCES public.ventas (id),
+    fecha timestamp NOT NULL DEFAULT now(),
+    idempleado int REFERENCES public.empleados (id),
+    idcorte int REFERENCES public.cortecajas (id),
+    total numeric(20,2) NOT NULL CHECK (total >= 0),
+    motivo text
+);
+CREATE TABLE IF NOT EXISTS public.detalledevoluciones (
+    id serial PRIMARY KEY,
+    iddevolucion int NOT NULL REFERENCES public.devoluciones (id),
+    idinventario int NOT NULL REFERENCES public.inventario (id),
+    cantidad numeric(20,2) NOT NULL CHECK (cantidad > 0),
+    preciounitario numeric(20,6) NOT NULL,
+    importe numeric(20,2) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS devoluciones_venta ON public.devoluciones (idventa);
+CREATE INDEX IF NOT EXISTS devoluciones_corte ON public.devoluciones (idcorte);
+
 -- Resumen de uno o varios turnos. El efectivo esperado es:
 -- fondo + ventas - devoluciones + entradas - salidas.
+-- Devoluciones = ventas anuladas en el turno + devoluciones parciales pagadas en el turno.
 -- La ganancia usa como costo el último precio de compra de cada producto.
 DROP FUNCTION IF EXISTS public.resumencaja(int[]);
 CREATE OR REPLACE FUNCTION public.resumencaja(turnos int[]) RETURNS TABLE (
@@ -317,7 +341,8 @@ CREATE OR REPLACE FUNCTION public.resumencaja(turnos int[]) RETURNS TABLE (
 $$
     WITH f AS (SELECT coalesce(sum(c.fondo), 0) AS v FROM cortecajas c WHERE c.id = ANY(turnos)),
          v AS (SELECT coalesce(sum(x.total), 0) AS v, count(*)::int AS n FROM ventas x WHERE x.idcorte = ANY(turnos)),
-         d AS (SELECT coalesce(sum(x.total), 0) AS v FROM ventas x WHERE x.idcorteanulacion = ANY(turnos)),
+         d AS (SELECT (SELECT coalesce(sum(x.total), 0) FROM ventas x WHERE x.idcorteanulacion = ANY(turnos))
+                    + (SELECT coalesce(sum(dv.total), 0) FROM devoluciones dv WHERE dv.idcorte = ANY(turnos)) AS v),
          m AS (SELECT coalesce(sum(monto) FILTER (WHERE tipo = 'E'), 0) AS e,
                       coalesce(sum(monto) FILTER (WHERE tipo = 'S'), 0) AS s
                FROM movimientoscaja WHERE idcorte = ANY(turnos)),
@@ -329,9 +354,19 @@ $$
                    FROM detallecompras dc JOIN compras co ON co.id = dc.idcompra
                    WHERE dc.idinventario = dv.idinventario AND co.estado IS NOT FALSE
                    ORDER BY co.fecha DESC LIMIT 1) costo ON true
-               WHERE x.idcorte = ANY(turnos) AND x.estado)
-    SELECT f.v, v.v, v.n, d.v, m.e, m.s, f.v + v.v - d.v + m.e - m.s, g.v
-    FROM f, v, d, m, g
+               WHERE x.idcorte = ANY(turnos) AND x.estado),
+         -- Lo devuelto en el turno deja de ser ganancia.
+         gd AS (SELECT round(coalesce(sum(dd.importe - dd.cantidad * coalesce(costo.precio, 0)), 0), 2) AS v
+                FROM devoluciones dv
+                JOIN detalledevoluciones dd ON dd.iddevolucion = dv.id
+                LEFT JOIN LATERAL (
+                    SELECT dc.preciounitario AS precio
+                    FROM detallecompras dc JOIN compras co ON co.id = dc.idcompra
+                    WHERE dc.idinventario = dd.idinventario AND co.estado IS NOT FALSE
+                    ORDER BY co.fecha DESC LIMIT 1) costo ON true
+                WHERE dv.idcorte = ANY(turnos))
+    SELECT f.v, v.v, v.n, d.v, m.e, m.s, f.v + v.v - d.v + m.e - m.s, g.v - gd.v
+    FROM f, v, d, m, g, gd
 $$ LANGUAGE sql STABLE;
 
 -- Turnos de una caja abiertos en un día (corte del día).
@@ -421,10 +456,16 @@ BEGIN
     IF turno IS NULL THEN
         RAISE EXCEPTION 'La caja está cerrada: ábrala para devolver el efectivo de la venta';
     END IF;
+    IF EXISTS (SELECT 1 FROM devoluciones WHERE idventa = cod) THEN
+        RAISE EXCEPTION 'La venta tiene devoluciones parciales: devuelva el resto de productos en lugar de anularla';
+    END IF;
     UPDATE ventas SET estado = false, idcorteanulacion = turno, fechaanulacion = now() WHERE id = cod;
+    -- Contexto para el disparador de lotes: lo devuelto regresa a los lotes de los que salió.
+    PERFORM set_config('farmacia.venta', cod::text, true), set_config('farmacia.origen', 'Anulación venta', true);
     UPDATE inventario i SET stock = i.stock + d.cant
     FROM (SELECT idinventario, sum(cantidad) AS cant FROM detalleventas WHERE idventa = cod GROUP BY idinventario) d
     WHERE i.id = d.idinventario;
+    PERFORM set_config('farmacia.venta', '', true), set_config('farmacia.origen', '', true);
 END
 $BODY$ LANGUAGE plpgsql;
 
@@ -550,9 +591,13 @@ BEGIN
     SELECT codventa, tbl.idinv, tbl.cant, tbl.unidad, tbl.precio, tbl.imp, tbl.descpor
     FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric, unidad int, precio numeric, imp numeric, descpor numeric);
 
-    UPDATE inventario i SET stock = i.stock - tbl.cant
-    FROM json_to_recordset(detalles) AS tbl(idinv int, cant numeric)
-    WHERE i.id = tbl.idinv;
+    -- Contexto para el disparador de lotes: descuenta del lote que vence primero y lo anota con la venta.
+    PERFORM set_config('farmacia.venta', codventa::text, true), set_config('farmacia.origen', 'Venta', true);
+    UPDATE inventario i SET stock = i.stock - p.cant
+    FROM (SELECT t.idinv, sum(t.cant) AS cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric)
+          GROUP BY t.idinv) p
+    WHERE i.id = p.idinv;
+    PERFORM set_config('farmacia.venta', '', true), set_config('farmacia.origen', '', true);
     RETURN codventa;
 END
 $BODY$
@@ -724,6 +769,31 @@ $BODY$ LANGUAGE plpgsql;
 -- ---------------------------------------------------------------------
 ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS idempleado int REFERENCES public.empleados (id);
 ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS stockanterior numeric(20,2);
+
+-- Lotes (ver sección 16): cada compra puede traer número de lote y vencimiento. La existencia de
+-- cada lote la mantiene un disparador sobre inventario.stock; lo que no tiene lote queda "sin lote".
+CREATE TABLE IF NOT EXISTS public.lotes (
+    id serial PRIMARY KEY,
+    idinventario int NOT NULL REFERENCES public.inventario (id),
+    numero varchar(40) NOT NULL,
+    vencimiento date,
+    cantidad numeric(20,2) NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+    ingresado numeric(20,2) NOT NULL DEFAULT 0,
+    fechaingreso timestamp NOT NULL DEFAULT now(),
+    idcompra bigint REFERENCES public.compras (id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lotes_inventario_numero ON public.lotes (idinventario, upper(btrim(numero)));
+-- Entradas y salidas de cada lote; las de ventas, anulaciones y devoluciones llevan la venta.
+CREATE TABLE IF NOT EXISTS public.lotesmovimientos (
+    id serial PRIMARY KEY,
+    idlote int NOT NULL REFERENCES public.lotes (id),
+    cambio numeric(20,2) NOT NULL,
+    origen varchar(30),
+    idventa bigint REFERENCES public.ventas (id),
+    fecha timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lotesmovimientos_lote ON public.lotesmovimientos (idlote);
+CREATE INDEX IF NOT EXISTS lotesmovimientos_venta ON public.lotesmovimientos (idventa) WHERE idventa IS NOT NULL;
 ALTER TABLE public.movimientos ADD COLUMN IF NOT EXISTS origen varchar(20);
 
 -- Suma "cambio" (positivo = entrada, negativo = salida) a la existencia. Devuelve la existencia nueva.
@@ -748,7 +818,10 @@ BEGIN
     IF nueva < 0 THEN
         RAISE EXCEPTION 'La existencia no puede quedar negativa (hay %, se quieren sacar %)', anterior, -cambio;
     END IF;
+    -- El origen queda también en los movimientos de lotes (disparador de la sección 16).
+    PERFORM set_config('farmacia.origen', coalesce(porigen, 'Ajuste'), true);
     UPDATE inventario SET stock = nueva WHERE id = inv;
+    PERFORM set_config('farmacia.origen', '', true);
     INSERT INTO movimientos (cantidad, comentario, idinventario, idempleado, stockanterior, origen, fecha)
     VALUES (cambio, left(btrim(motivo), 255), inv, empleado, anterior, coalesce(porigen, 'Ajuste'), now());
     RETURN nueva;
@@ -902,6 +975,8 @@ $BODY$ LANGUAGE plpgsql;
 --    se puede anular si parte de lo comprado ya se vendió.
 -- ---------------------------------------------------------------------
 ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS fechaanulacion timestamp;
+ALTER TABLE public.detallecompras ADD COLUMN IF NOT EXISTS lote varchar(40);
+ALTER TABLE public.detallecompras ADD COLUMN IF NOT EXISTS vencimiento date;
 ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS idempleadoanula int REFERENCES public.empleados (id);
 ALTER TABLE public.compras ADD COLUMN IF NOT EXISTS motivoanulacion text;
 
@@ -934,6 +1009,34 @@ BEGIN
     IF EXISTS (SELECT t.idinv FROM json_to_recordset(detalles) AS t(idinv int) GROUP BY t.idinv HAVING count(*) > 1) THEN
         RAISE EXCEPTION 'Un producto aparece dos veces en la compra';
     END IF;
+    -- Lote y vencimiento: los dos o ninguno; no se recibe mercadería vencida; un mismo lote no
+    -- puede tener dos vencimientos.
+    SELECT a.nombre, t.lote, t.vence INTO fila
+    FROM json_to_recordset(detalles) AS t(idinv int, lote varchar, vence date)
+    JOIN inventario i ON i.id = t.idinv JOIN articulos a ON a.id = i.idarticulo
+    WHERE (nullif(btrim(t.lote), '') IS NULL) <> (t.vence IS NULL)
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'Escriba el lote y el vencimiento de % (o deje los dos vacíos)', fila.nombre;
+    END IF;
+    SELECT a.nombre, t.lote, t.vence INTO fila
+    FROM json_to_recordset(detalles) AS t(idinv int, lote varchar, vence date)
+    JOIN inventario i ON i.id = t.idinv JOIN articulos a ON a.id = i.idarticulo
+    WHERE t.vence < current_date
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'El lote % de % ya está vencido (%)', fila.lote, fila.nombre, to_char(fila.vence, 'DD/MM/YYYY');
+    END IF;
+    SELECT a.nombre, t.lote, l.vencimiento AS vence INTO fila
+    FROM json_to_recordset(detalles) AS t(idinv int, lote varchar, vence date)
+    JOIN lotes l ON l.idinventario = t.idinv AND upper(btrim(l.numero)) = upper(btrim(t.lote))
+    JOIN inventario i ON i.id = t.idinv JOIN articulos a ON a.id = i.idarticulo
+    WHERE l.vencimiento IS DISTINCT FROM t.vence
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'El lote % de % ya está registrado con vencimiento %', fila.lote, fila.nombre,
+            to_char(fila.vence, 'DD/MM/YYYY');
+    END IF;
 
     INSERT INTO compras (nfactura, fecha, descripcion, total, idempleado, idproveedor)
     SELECT factura, now(), nullif(btrim(descrip), ''), sum(round(t.cant * t.precio, 2)), empleado, proveedor
@@ -941,14 +1044,22 @@ BEGIN
     RETURNING id INTO codcompra;
 
     -- El importe se recalcula: cantidad x costo, para que el total cuadre siempre con el detalle.
-    INSERT INTO detallecompras (idcompra, idinventario, cantidad, idunidad, preciounitario, importe)
-    SELECT codcompra, t.idinv, t.cant, coalesce(t.unidad, i.idunidad), t.precio, round(t.cant * t.precio, 2)
-    FROM json_to_recordset(detalles) AS t(idinv int, cant numeric, unidad int, precio numeric)
+    INSERT INTO detallecompras (idcompra, idinventario, cantidad, idunidad, preciounitario, importe, lote, vencimiento)
+    SELECT codcompra, t.idinv, t.cant, coalesce(t.unidad, i.idunidad), t.precio, round(t.cant * t.precio, 2),
+           nullif(btrim(t.lote), ''), t.vence
+    FROM json_to_recordset(detalles) AS t(idinv int, cant numeric, unidad int, precio numeric, lote varchar, vence date)
     JOIN inventario i ON i.id = t.idinv;
 
-    FOR fila IN SELECT t.idinv, t.cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric) ORDER BY t.idinv
+    FOR fila IN SELECT t.idinv, t.cant, nullif(btrim(t.lote), '') AS lote, t.vence
+                FROM json_to_recordset(detalles) AS t(idinv int, cant numeric, lote varchar, vence date) ORDER BY t.idinv
     LOOP
+        -- El disparador de lotes toma el lote de este contexto al subir la existencia.
+        IF fila.lote IS NOT NULL THEN
+            PERFORM set_config('farmacia.lotes_entrada', json_build_array(json_build_object(
+                'inv', fila.idinv, 'numero', fila.lote, 'vence', fila.vence, 'cant', fila.cant, 'compra', codcompra))::text, true);
+        END IF;
         PERFORM ajustarinventario(fila.idinv, fila.cant, 'Compra factura ' || factura, empleado, 'Compra');
+        PERFORM set_config('farmacia.lotes_entrada', '', true);
     END LOOP;
 END
 $BODY$ LANGUAGE plpgsql;
@@ -1008,8 +1119,13 @@ BEGIN
             RAISE EXCEPTION 'No se puede anular: de % quedan % y la compra ingresó % (ya se vendió una parte)',
                 fila.nombre, fila.stock, fila.cantidad;
         END IF;
+        -- Sale primero del lote que trajo esta compra.
+        PERFORM set_config('farmacia.lotes_preferir', coalesce((
+            SELECT json_agg(json_build_object('inv', d.idinventario, 'numero', d.lote))::text
+            FROM detallecompras d WHERE d.idcompra = cod AND d.idinventario = fila.idinventario AND d.lote IS NOT NULL), ''), true);
         PERFORM ajustarinventario(fila.idinventario, -fila.cantidad, 'Anulación compra factura ' || compra.nfactura,
                                   empleado, 'Anulación compra');
+        PERFORM set_config('farmacia.lotes_preferir', '', true);
     END LOOP;
     UPDATE compras SET estado = false, fechaanulacion = now(), idempleadoanula = empleado,
                        motivoanulacion = btrim(motivo)
@@ -1083,16 +1199,30 @@ $$
         JOIN articulos a ON a.id = i.idarticulo
         LEFT JOIN bodegas b ON b.id = i.idbodega
         WHERE coalesce(i.estado, true) AND coalesce(a.estado, true)
+    ),
+    -- Vencimientos: por lote cuando el producto tiene lotes con existencia y vencimiento;
+    -- si no, el vencimiento del producto con toda su existencia.
+    venc AS (
+        SELECT inv.id, inv.internalcod, (inv.nombre || ' - lote ' || l.numero)::varchar AS nombre, inv.bodega,
+               l.cantidad AS stock, inv.stockmin, l.vencimiento AS fechavencimiento,
+               (l.vencimiento - current_date) AS faltan
+        FROM inv JOIN lotes l ON l.idinventario = inv.id AND l.cantidad > 0 AND l.vencimiento IS NOT NULL
+        WHERE inv.stock > 0
+        UNION ALL
+        SELECT inv.id, inv.internalcod, inv.nombre, inv.bodega, inv.stock, inv.stockmin, inv.fechavencimiento, inv.faltan
+        FROM inv
+        WHERE inv.stock > 0 AND NOT EXISTS (SELECT 1 FROM lotes l WHERE l.idinventario = inv.id AND l.cantidad > 0
+                                            AND l.vencimiento IS NOT NULL)
     )
     SELECT * FROM (
         SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Vencido'::varchar, 1
-        FROM inv WHERE stock > 0 AND faltan < 0
+        FROM venc WHERE faltan < 0
         UNION ALL
         SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Agotado'::varchar, 2
         FROM inv WHERE stock <= 0
         UNION ALL
         SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Por vencer'::varchar, 3
-        FROM inv WHERE stock > 0 AND faltan BETWEEN 0 AND greatest(coalesce(dias, 30), 0)
+        FROM venc WHERE faltan BETWEEN 0 AND greatest(coalesce(dias, 30), 0)
         UNION ALL
         SELECT id, internalcod, nombre, bodega, stock, stockmin, fechavencimiento, faltan, 'Bajo mínimo'::varchar, 4
         FROM inv WHERE stock > 0 AND stockmin > 0 AND stock <= stockmin
@@ -1246,10 +1376,17 @@ BEGIN
             UPDATE inventario SET estado = true WHERE id = invdestino AND NOT coalesce(estado, true);
         END IF;
         -- ajustarinventario rechaza dejar la existencia del origen en negativo.
+        -- Los lotes viajan con el producto: el disparador anota en farmacia.lotes_salida de qué lotes
+        -- salió y esos mismos lotes entran en la bodega de destino.
+        PERFORM set_config('farmacia.lotes_salida', '[]', true);
         PERFORM ajustarinventario(fila.idinv, -fila.cant, 'Traslado N° ' || codtraslado || ' a ' || nomdestino,
                                   empleado, 'Traslado');
+        PERFORM set_config('farmacia.lotes_entrada', coalesce((
+            SELECT jsonb_agg(jsonb_set(s.e, '{inv}', to_jsonb(invdestino)))::text
+            FROM jsonb_array_elements(nullif(current_setting('farmacia.lotes_salida', true), '')::jsonb) AS s(e)), ''), true);
         PERFORM ajustarinventario(invdestino, fila.cant, 'Traslado N° ' || codtraslado || ' desde ' || nomorigen,
                                   empleado, 'Traslado');
+        PERFORM set_config('farmacia.lotes_salida', '', true), set_config('farmacia.lotes_entrada', '', true);
         INSERT INTO detalletraslados (idtraslado, idinvorigen, idinvdestino, cantidad)
         VALUES (codtraslado, fila.idinv, invdestino, fila.cant);
     END LOOP;
@@ -1537,7 +1674,622 @@ END
 $BODY$ LANGUAGE plpgsql;
 
 -- ---------------------------------------------------------------------
--- 13. Permisos del usuario de la aplicación sobre las tablas nuevas
+-- 14. Reportes y kárdex
+--    Las ventas y sus anulaciones descuentan y devuelven existencias sin
+--    pasar por la tabla movimientos; eventosinventario() une todo lo que
+--    cambia la existencia para que el kárdex esté completo, y el saldo se
+--    reconstruye hacia atrás desde la existencia actual.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.nombrepersona(cod int) RETURNS varchar AS
+$$ SELECT btrim(regexp_replace(concat_ws(' ', p.nombre, p.apellidopaterno, p.apellidomaterno), '\s+', ' ', 'g'))::varchar
+   FROM personas p WHERE p.id = cod $$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.nombreempleado(cod int) RETURNS varchar AS
+$$ SELECT nombrepersona(e.idpersona) FROM empleados e WHERE e.id = cod $$ LANGUAGE sql STABLE;
+
+-- Último costo de compra (compras vigentes) de un producto del inventario.
+CREATE OR REPLACE FUNCTION public.ultimocosto(inv int) RETURNS numeric AS
+$$ SELECT d.preciounitario FROM detallecompras d JOIN compras co ON co.id = d.idcompra
+   WHERE d.idinventario = inv AND coalesce(co.estado, true)
+   ORDER BY co.fecha DESC, co.id DESC LIMIT 1 $$ LANGUAGE sql STABLE;
+
+-- Todo lo que cambió la existencia: movimientos (compras, ajustes, traslados, importaciones,
+-- devoluciones...), ventas y anulaciones de ventas. cambio > 0 entrada, < 0 salida.
+CREATE OR REPLACE FUNCTION public.eventosinventario(inv int)
+  RETURNS TABLE (codinv int, fecha timestamp, orden bigint, tipo varchar, documento varchar, detalle varchar,
+                 cambio numeric, empleado int) AS
+$$
+    SELECT m.idinventario, coalesce(m.fecha, '2000-01-01'::timestamp), m.id::bigint * 3,
+           coalesce(nullif(btrim(m.origen), ''), 'Ajuste')::varchar, ''::varchar, m.comentario::varchar,
+           m.cantidad, m.idempleado
+    FROM movimientos m
+    WHERE (inv IS NULL OR m.idinventario = inv) AND m.cantidad IS NOT NULL AND m.cantidad <> 0
+    UNION ALL
+    SELECT d.idinventario, v.fecha, v.id * 3 + 1, 'Venta'::varchar,
+           (coalesce(t.nombre, 'Venta') || ' ' || coalesce(btrim(v.nfactura), v.id::text))::varchar,
+           coalesce(nombrepersona(cl.idpersona), 'Consumidor final')::varchar, -d.cantidad, v.idempleado
+    FROM detalleventas d
+    JOIN ventas v ON v.id = d.idventa
+    LEFT JOIN tipoventas t ON t.id = v.idtipoventa
+    LEFT JOIN clientes cl ON cl.id = v.idcliente
+    WHERE (inv IS NULL OR d.idinventario = inv)
+    UNION ALL
+    SELECT d.idinventario, coalesce(v.fechaanulacion, v.fecha), v.id * 3 + 2, 'Anulación de venta'::varchar,
+           (coalesce(t.nombre, 'Venta') || ' ' || coalesce(btrim(v.nfactura), v.id::text))::varchar,
+           'Se devolvió a la existencia'::varchar, d.cantidad, v.idempleado
+    FROM detalleventas d
+    JOIN ventas v ON v.id = d.idventa
+    LEFT JOIN tipoventas t ON t.id = v.idtipoventa
+    WHERE (inv IS NULL OR d.idinventario = inv) AND v.estado IS FALSE
+$$ LANGUAGE sql STABLE;
+
+-- Kárdex de un producto (o de todos con inv NULL) entre dos fechas, con existencia inicial del período.
+CREATE OR REPLACE FUNCTION public.obtenerkardex(inv int, desde date, hasta date)
+  RETURNS TABLE (fecha timestamp, codinv int, codigo varchar, producto varchar, bodega varchar, tipo varchar,
+                 documento varchar, detalle varchar, entrada numeric, salida numeric, saldo numeric, usuario varchar) AS
+$$
+    WITH ev AS (
+        SELECT e.*, sum(e.cambio) OVER (PARTITION BY e.codinv ORDER BY e.fecha, e.orden) AS acumulado,
+               sum(e.cambio) OVER (PARTITION BY e.codinv) AS totalcambios
+        FROM eventosinventario(inv) e
+    ), saldos AS (
+        SELECT ev.*, i.stock - ev.totalcambios + ev.acumulado AS saldo
+        FROM ev JOIN inventario i ON i.id = ev.codinv
+    ), productos AS (
+        SELECT i.id, i.internalcod, a.nombre, coalesce(b.nombre, '') AS bodega, i.stock
+        FROM inventario i JOIN articulos a ON a.id = i.idarticulo LEFT JOIN bodegas b ON b.id = i.idbodega
+        WHERE inv IS NULL OR i.id = inv
+    ), inicial AS (
+        -- Existencia al empezar el período: la actual menos lo que cambió desde entonces.
+        SELECT desde::timestamp AS fecha, p.id, p.internalcod, p.nombre, p.bodega,
+               p.stock - coalesce((SELECT sum(s.cambio) FROM saldos s
+                                   WHERE s.codinv = p.id AND s.fecha >= desde::timestamp), 0) AS saldo
+        FROM productos p
+        WHERE inv IS NOT NULL
+           OR EXISTS (SELECT 1 FROM saldos s WHERE s.codinv = p.id AND s.fecha >= desde::timestamp
+                      AND s.fecha < hasta::timestamp + interval '1 day')
+    )
+    SELECT x.fecha, x.codinv, x.codigo, x.producto, x.bodega, x.tipo, x.documento, x.detalle,
+           x.entrada, x.salida, x.saldo, x.usuario
+    FROM (
+        SELECT i.fecha, i.id AS codinv, i.internalcod::varchar AS codigo, i.nombre::varchar AS producto,
+               i.bodega::varchar, 'Existencia inicial'::varchar AS tipo, ''::varchar AS documento,
+               ''::varchar AS detalle, NULL::numeric AS entrada, NULL::numeric AS salida, i.saldo,
+               ''::varchar AS usuario, 0 AS clase, 0::bigint AS orden
+        FROM inicial i
+        UNION ALL
+        SELECT s.fecha, s.codinv, p.internalcod::varchar, p.nombre::varchar, p.bodega::varchar, s.tipo,
+               s.documento, s.detalle, CASE WHEN s.cambio > 0 THEN s.cambio END,
+               CASE WHEN s.cambio < 0 THEN -s.cambio END, s.saldo,
+               coalesce(nombreempleado(s.empleado), '')::varchar, 1, s.orden
+        FROM saldos s JOIN productos p ON p.id = s.codinv
+        WHERE s.fecha >= desde::timestamp AND s.fecha < hasta::timestamp + interval '1 day'
+    ) x
+    ORDER BY x.producto, x.codinv, x.clase, x.fecha, x.orden
+$$ LANGUAGE sql STABLE;
+
+-- Resumen de movimientos por producto: existencia inicial, entradas, salidas y final del período.
+CREATE OR REPLACE FUNCTION public.reportemovimientos(desde date, hasta date, bod int)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, bodega varchar, inicial numeric, entradas numeric,
+                 salidas numeric, final numeric) AS
+$$
+    WITH ev AS (
+        SELECT e.codinv,
+               coalesce(sum(e.cambio) FILTER (WHERE e.fecha >= desde::timestamp), 0) AS desdeinicio,
+               coalesce(sum(e.cambio) FILTER (WHERE e.fecha >= hasta::timestamp + interval '1 day'), 0) AS despues,
+               coalesce(sum(e.cambio) FILTER (WHERE e.cambio > 0 AND e.fecha >= desde::timestamp
+                                               AND e.fecha < hasta::timestamp + interval '1 day'), 0) AS entradas,
+               coalesce(-sum(e.cambio) FILTER (WHERE e.cambio < 0 AND e.fecha >= desde::timestamp
+                                                AND e.fecha < hasta::timestamp + interval '1 day'), 0) AS salidas
+        FROM eventosinventario(NULL) e GROUP BY e.codinv
+    )
+    SELECT i.id, i.internalcod, a.nombre, coalesce(b.nombre, '')::varchar,
+           i.stock - coalesce(ev.desdeinicio, 0), coalesce(ev.entradas, 0), coalesce(ev.salidas, 0),
+           i.stock - coalesce(ev.despues, 0)
+    FROM inventario i
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    LEFT JOIN ev ON ev.codinv = i.id
+    WHERE (bod IS NULL OR i.idbodega = bod)
+      AND (coalesce(i.estado, true) OR coalesce(ev.entradas, 0) + coalesce(ev.salidas, 0) > 0)
+    ORDER BY a.nombre, i.id
+$$ LANGUAGE sql STABLE;
+
+-- Devuelto: devoluciones parciales de la venta (en cualquier fecha).
+DROP FUNCTION IF EXISTS public.reporteventas(date, date);
+CREATE OR REPLACE FUNCTION public.reporteventas(desde date, hasta date)
+  RETURNS TABLE (codigo bigint, fecha timestamp, documento varchar, numero varchar, cliente varchar, vendedor varchar,
+                 caja varchar, subtotal numeric, iva numeric, total numeric, devuelto numeric, estado varchar) AS
+$$
+    SELECT v.id, v.fecha, coalesce(t.nombre, '')::varchar, coalesce(btrim(v.nfactura), '')::varchar,
+           coalesce(nombrepersona(cl.idpersona), 'Consumidor final')::varchar,
+           coalesce(nombreempleado(v.idempleado), '')::varchar, coalesce(ca.nombre, '')::varchar,
+           coalesce(v.subtotal, v.total), coalesce(v.iva, 0), v.total,
+           coalesce((SELECT sum(d.total) FROM devoluciones d WHERE d.idventa = v.id), 0),
+           (CASE WHEN v.estado IS FALSE THEN 'Anulada'
+                 WHEN EXISTS (SELECT 1 FROM devoluciones d WHERE d.idventa = v.id) THEN 'Con devolución'
+                 ELSE 'Vigente' END)::varchar
+    FROM ventas v
+    LEFT JOIN tipoventas t ON t.id = v.idtipoventa
+    LEFT JOIN clientes cl ON cl.id = v.idcliente
+    LEFT JOIN cortecajas co ON co.id = v.idcorte
+    LEFT JOIN cajas ca ON ca.id = co.idcaja
+    WHERE v.fecha >= desde::timestamp AND v.fecha < hasta::timestamp + interval '1 day'
+    ORDER BY v.fecha, v.id
+$$ LANGUAGE sql STABLE;
+
+-- Ventas vigentes agrupadas por producto (menos lo devuelto), con el costo (último costo de compra)
+-- y la ganancia. Lo devuelto se resta en el período de la venta.
+CREATE OR REPLACE FUNCTION public.reporteventasproducto(desde date, hasta date)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, categoria varchar, cantidad numeric, total numeric,
+                 costo numeric, ganancia numeric) AS
+$$
+    WITH mov AS (
+        SELECT d.idinventario, d.cantidad, d.importe
+        FROM detalleventas d JOIN ventas v ON v.id = d.idventa
+        WHERE v.estado IS NOT FALSE AND v.fecha >= desde::timestamp AND v.fecha < hasta::timestamp + interval '1 day'
+        UNION ALL
+        SELECT dd.idinventario, -dd.cantidad, -dd.importe
+        FROM detalledevoluciones dd
+        JOIN devoluciones dv ON dv.id = dd.iddevolucion
+        JOIN ventas v ON v.id = dv.idventa
+        WHERE v.estado IS NOT FALSE AND v.fecha >= desde::timestamp AND v.fecha < hasta::timestamp + interval '1 day'
+    )
+    SELECT i.id, i.internalcod, a.nombre, coalesce(c.nombre, '')::varchar, sum(m.cantidad), sum(m.importe),
+           round(sum(m.cantidad) * coalesce(ultimocosto(i.id), 0), 2),
+           sum(m.importe) - round(sum(m.cantidad) * coalesce(ultimocosto(i.id), 0), 2)
+    FROM mov m
+    JOIN inventario i ON i.id = m.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN categorias c ON c.id = i.idcategoria
+    GROUP BY i.id, i.internalcod, a.nombre, c.nombre
+    HAVING sum(m.cantidad) <> 0 OR sum(m.importe) <> 0
+    ORDER BY sum(m.importe) DESC, a.nombre
+$$ LANGUAGE sql STABLE;
+
+-- Por día: lo vendido, lo anulado y las devoluciones parciales pagadas ese día; neto = vendido - devuelto.
+DROP FUNCTION IF EXISTS public.reporteventasdia(date, date);
+CREATE OR REPLACE FUNCTION public.reporteventasdia(desde date, hasta date)
+  RETURNS TABLE (dia date, documentos int, anuladas int, total numeric, anulado numeric, devuelto numeric, neto numeric) AS
+$$
+    WITH v AS (
+        SELECT v.fecha::date AS dia, count(*) FILTER (WHERE v.estado IS NOT FALSE)::int AS documentos,
+               count(*) FILTER (WHERE v.estado IS FALSE)::int AS anuladas,
+               coalesce(sum(v.total) FILTER (WHERE v.estado IS NOT FALSE), 0) AS total,
+               coalesce(sum(v.total) FILTER (WHERE v.estado IS FALSE), 0) AS anulado
+        FROM ventas v
+        WHERE v.fecha >= desde::timestamp AND v.fecha < hasta::timestamp + interval '1 day'
+        GROUP BY v.fecha::date
+    ), d AS (
+        SELECT d.fecha::date AS dia, sum(d.total) AS devuelto
+        FROM devoluciones d
+        WHERE d.fecha >= desde::timestamp AND d.fecha < hasta::timestamp + interval '1 day'
+        GROUP BY d.fecha::date
+    )
+    SELECT coalesce(v.dia, d.dia), coalesce(v.documentos, 0), coalesce(v.anuladas, 0), coalesce(v.total, 0),
+           coalesce(v.anulado, 0), coalesce(d.devuelto, 0), coalesce(v.total, 0) - coalesce(d.devuelto, 0)
+    FROM v FULL JOIN d ON d.dia = v.dia
+    ORDER BY 1
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.reportecompras(desde date, hasta date)
+  RETURNS TABLE (codigo bigint, fecha timestamp, factura varchar, proveedor varchar, productos int, total numeric,
+                 registro varchar, estado varchar) AS
+$$
+    SELECT c.id, c.fecha, coalesce(c.nfactura, '')::varchar, coalesce(p.nombre, '')::varchar,
+           (SELECT count(*) FROM detallecompras d WHERE d.idcompra = c.id)::int, c.total,
+           coalesce(nombreempleado(c.idempleado), '')::varchar,
+           (CASE WHEN c.estado IS FALSE THEN 'Anulada' ELSE 'Vigente' END)::varchar
+    FROM compras c LEFT JOIN proveedores p ON p.id = c.idproveedor
+    WHERE c.fecha >= desde::timestamp AND c.fecha < hasta::timestamp + interval '1 day'
+    ORDER BY c.fecha, c.id
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.reportecortes(desde date, hasta date)
+  RETURNS TABLE (turno int, caja varchar, apertura timestamp, cierre timestamp, abrio varchar, cerro varchar,
+                 fondo numeric, ventas numeric, devoluciones numeric, entradas numeric, salidas numeric,
+                 esperado numeric, contado numeric, diferencia numeric, estado varchar) AS
+$$
+    SELECT c.id, coalesce(ca.nombre, '')::varchar, c.apertura, CASE WHEN c.cerrado THEN c.fecha END,
+           coalesce(nombreempleado(c.idempleado), '')::varchar,
+           coalesce(nombreempleado(c.idempleadocierre), '')::varchar,
+           r.fondo, r.ventas, r.devoluciones, r.entradas, r.salidas, r.esperado,
+           CASE WHEN c.cerrado THEN c.contado END, CASE WHEN c.cerrado THEN c.diferencia END,
+           (CASE WHEN c.cerrado THEN 'Cerrado' ELSE 'Abierto' END)::varchar
+    FROM cortecajas c
+    LEFT JOIN cajas ca ON ca.id = c.idcaja
+    CROSS JOIN LATERAL resumencaja(ARRAY[c.id]) r
+    WHERE c.apertura >= desde::timestamp AND c.apertura < hasta::timestamp + interval '1 day'
+    ORDER BY c.apertura, c.id
+$$ LANGUAGE sql STABLE;
+
+-- Existencias valoradas al último costo de compra y al primer precio de venta.
+CREATE OR REPLACE FUNCTION public.reportebodegas(bod int)
+  RETURNS TABLE (codinv int, bodega varchar, codigo varchar, producto varchar, categoria varchar, existencia numeric,
+                 costo numeric, valorcosto numeric, precio numeric, valorventa numeric) AS
+$$
+    SELECT x.id, x.bodega, x.internalcod, x.nombre, x.categoria, x.stock, x.costo, round(x.stock * x.costo, 2),
+           x.precio, round(x.stock * x.precio, 2)
+    FROM (
+        SELECT i.id, coalesce(b.nombre, '')::varchar AS bodega, i.internalcod, a.nombre,
+               coalesce(c.nombre, '')::varchar AS categoria, i.stock, coalesce(ultimocosto(i.id), 0) AS costo,
+               coalesce((SELECT pr.cantidad FROM precios pr WHERE pr.idinventario = i.id AND coalesce(pr.estado, true)
+                         ORDER BY pr.id LIMIT 1), 0) AS precio
+        FROM inventario i
+        JOIN articulos a ON a.id = i.idarticulo
+        LEFT JOIN categorias c ON c.id = i.idcategoria
+        LEFT JOIN bodegas b ON b.id = i.idbodega
+        WHERE coalesce(i.estado, true) AND (bod IS NULL OR i.idbodega = bod)
+    ) x
+    ORDER BY x.bodega, x.nombre, x.id
+$$ LANGUAGE sql STABLE;
+
+-- Lista de precios: los tres primeros precios activos de cada producto.
+CREATE OR REPLACE FUNCTION public.reporteprecios(bod int, cat int)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, categoria varchar, bodega varchar, unidad varchar,
+                 existencia numeric, precio1 numeric, precio2 numeric, precio3 numeric) AS
+$$
+    SELECT i.id, i.internalcod, a.nombre, coalesce(c.nombre, '')::varchar, coalesce(b.nombre, '')::varchar,
+           coalesce(u.nombre, '')::varchar, i.stock, p.v[1], p.v[2], p.v[3]
+    FROM inventario i
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN categorias c ON c.id = i.idcategoria
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    LEFT JOIN unidades u ON u.id = i.idunidad
+    CROSS JOIN LATERAL (SELECT array_agg(pr.cantidad ORDER BY pr.id) AS v FROM precios pr
+                        WHERE pr.idinventario = i.id AND coalesce(pr.estado, true)) p
+    WHERE coalesce(i.estado, true) AND (bod IS NULL OR i.idbodega = bod) AND (cat IS NULL OR i.idcategoria = cat)
+    ORDER BY c.nombre, a.nombre, i.id
+$$ LANGUAGE sql STABLE;
+
+-- Clientes con lo que compraron en el período.
+CREATE OR REPLACE FUNCTION public.reporteclientes(desde date, hasta date)
+  RETURNS TABLE (codigo int, nombre varchar, dui varchar, nit varchar, nrc varchar, telefono varchar, distrito varchar,
+                 compras int, total numeric, ultima timestamp) AS
+$$
+BEGIN
+    -- plpgsql (no sql): en una instalación nueva este script corre antes que el de distritos.
+    RETURN QUERY
+    SELECT cl.id, nombrepersona(p.id), coalesce(btrim(p.dui), '')::varchar, coalesce(btrim(p.nit), '')::varchar,
+           coalesce(cl.nrc, '')::varchar,
+           coalesce((SELECT string_agg(DISTINCT btrim(t.numero), ', ') FROM telefonos t
+                     WHERE t.idpersona = p.id AND coalesce(t.estado, true)), '')::varchar,
+           coalesce(d.nombre || ', ' || m.nombre, m.nombre, '')::varchar,
+           count(v.id)::int, coalesce(sum(v.total), 0), max(v.fecha)
+    FROM clientes cl
+    JOIN personas p ON p.id = cl.idpersona
+    LEFT JOIN distritos d ON d.id = p.iddistrito
+    LEFT JOIN municipios m ON m.id = coalesce(d.idmunicipio, p.idmunicipio)
+    LEFT JOIN ventas v ON v.idcliente = cl.id AND v.estado IS NOT FALSE
+         AND v.fecha >= desde::timestamp AND v.fecha < hasta::timestamp + interval '1 day'
+    WHERE coalesce(p.estado, true)
+    GROUP BY cl.id, p.id, d.nombre, m.nombre
+    ORDER BY coalesce(sum(v.total), 0) DESC, 2;
+END
+$$ LANGUAGE plpgsql STABLE;
+
+CREATE OR REPLACE FUNCTION public.reporteproveedores(desde date, hasta date)
+  RETURNS TABLE (codigo int, nombre varchar, representante varchar, nit varchar, telefono varchar, email varchar,
+                 compras int, total numeric, ultima timestamp) AS
+$$
+    SELECT p.id, p.nombre, coalesce(p.representante, '')::varchar, coalesce(p.nit, '')::varchar,
+           concat_ws(' / ', nullif(btrim(p.telefono), ''), nullif(btrim(p.celular), ''))::varchar,
+           coalesce(p.email, '')::varchar, count(c.id)::int, coalesce(sum(c.total), 0), max(c.fecha)
+    FROM proveedores p
+    LEFT JOIN compras c ON c.idproveedor = p.id AND c.estado IS NOT FALSE
+         AND c.fecha >= desde::timestamp AND c.fecha < hasta::timestamp + interval '1 day'
+    WHERE coalesce(p.estado, true)
+    GROUP BY p.id
+    ORDER BY coalesce(sum(c.total), 0) DESC, p.nombre
+$$ LANGUAGE sql STABLE;
+
+-- ---------------------------------------------------------------------
+-- 15. Cajas (Inicio > Cambiar de Caja) y versión de la base de datos
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.estadocajas()
+  RETURNS TABLE (codigo int, nombre varchar, turno int, apertura timestamp, empleado varchar) AS
+$$
+    SELECT k.id, k.nombre, t.id, t.apertura, nombreempleado(t.idempleado)
+    FROM cajas k
+    LEFT JOIN cortecajas t ON t.id = turnoabierto(k.id)
+    WHERE coalesce(k.estado, true)
+    ORDER BY k.id
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION public.guardarcaja(nom varchar) RETURNS int AS
+$BODY$
+DECLARE
+    cod int;
+BEGIN
+    IF nullif(btrim(nom), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el nombre de la caja';
+    END IF;
+    IF EXISTS (SELECT 1 FROM cajas WHERE lower(btrim(nombre)) = lower(btrim(nom)) AND coalesce(estado, true)) THEN
+        RAISE EXCEPTION 'Ya existe una caja llamada %', btrim(nom);
+    END IF;
+    INSERT INTO cajas (nombre, total, estado) VALUES (left(btrim(nom), 45), 0, true) RETURNING id INTO cod;
+    RETURN cod;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Versión de las funciones: la aplicación la compara con la que espera (Ayuda > Actualizaciones).
+-- Cambia cada vez que este script agrega funciones o tablas que usa la aplicación.
+CREATE OR REPLACE FUNCTION public.versionbd() RETURNS varchar AS
+$$ SELECT '2026.12'::varchar $$ LANGUAGE sql IMMUTABLE;
+
+-- Permisos de un rol (Configuración > Roles). La versión de 2017 solo actualizaba si el rol ya tenía
+-- alguna fila: las opciones agregadas después quedaban sin fila y su permiso no se guardaba.
+CREATE OR REPLACE FUNCTION public.insertarpermisos(codlvl int, men json) RETURNS void AS
+$BODY$
+BEGIN
+    UPDATE admin_permisos ap SET permiso = tbl.perm
+    FROM json_to_recordset(men) AS tbl(codmenu int, perm boolean)
+    WHERE ap.idnivel = codlvl AND ap.idmenu = tbl.codmenu;
+    INSERT INTO admin_permisos (idnivel, idmenu, permiso)
+    SELECT codlvl, tbl.codmenu, coalesce(tbl.perm, false)
+    FROM json_to_recordset(men) AS tbl(codmenu int, perm boolean)
+    WHERE EXISTS (SELECT 1 FROM admin_menus m WHERE m.id = tbl.codmenu)
+      AND NOT EXISTS (SELECT 1 FROM admin_permisos ap WHERE ap.idnivel = codlvl AND ap.idmenu = tbl.codmenu);
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- ---------------------------------------------------------------------
+-- 16. Lotes y vencimientos, y devoluciones parciales
+--    Un disparador sobre inventario.stock mantiene la existencia de cada
+--    lote. Las funciones que mueven existencias le pasan el contexto con
+--    set_config(..., true) (solo dura la transacción):
+--      farmacia.origen          'Venta', 'Compra', 'Traslado', ...
+--      farmacia.venta           venta que descuenta (o a la que se devuelve)
+--      farmacia.lotes_entrada   [{"inv", "numero", "vence", "cant", "compra"}] lotes que entran
+--      farmacia.lotes_preferir  [{"inv", "numero"}] lotes de los que sale primero
+--      farmacia.lotes_salida    el disparador anota aquí de qué lotes salió
+--    Salidas: primero los lotes indicados, luego lo que no tiene lote (la
+--    existencia anterior a usar lotes) y después el lote que vence antes.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.lotes_cambio_existencia() RETURNS trigger AS
+$BODY$
+DECLARE
+    delta numeric := coalesce(NEW.stock, 0) - coalesce(OLD.stock, 0);
+    pendiente numeric;
+    consumido numeric := 0;
+    conlote numeric;
+    sinlote numeric;
+    tomar numeric;
+    codlote int;
+    minvence date;
+    r record;
+    venta bigint := nullif(current_setting('farmacia.venta', true), '')::bigint;
+    origen varchar := coalesce(nullif(current_setting('farmacia.origen', true), ''), 'Ajuste');
+    preferir jsonb := coalesce(nullif(current_setting('farmacia.lotes_preferir', true), '')::jsonb, '[]');
+    entrada jsonb := coalesce(nullif(current_setting('farmacia.lotes_entrada', true), '')::jsonb, '[]');
+    salida jsonb := coalesce(nullif(current_setting('farmacia.lotes_salida', true), '')::jsonb, '[]');
+BEGIN
+    IF delta < 0 THEN
+        pendiente := -delta;
+        -- 1. Lotes indicados (por ejemplo, el lote de la compra que se anula).
+        FOR r IN SELECT l.id, l.numero, l.vencimiento, l.cantidad FROM lotes l
+                 WHERE l.idinventario = NEW.id AND l.cantidad > 0
+                   AND upper(btrim(l.numero)) IN (SELECT upper(btrim(p.numero)) FROM jsonb_to_recordset(preferir)
+                                                  AS p(inv int, numero varchar) WHERE p.inv = NEW.id)
+                 ORDER BY l.vencimiento NULLS LAST, l.id FOR UPDATE OF l LOOP
+            EXIT WHEN pendiente <= 0;
+            tomar := least(pendiente, r.cantidad);
+            UPDATE lotes SET cantidad = cantidad - tomar WHERE id = r.id;
+            INSERT INTO lotesmovimientos (idlote, cambio, origen, idventa) VALUES (r.id, -tomar, origen, venta);
+            salida := salida || jsonb_build_object('inv', NEW.id, 'numero', r.numero, 'vence', r.vencimiento, 'cant', tomar);
+            pendiente := pendiente - tomar;
+            consumido := consumido + tomar;
+        END LOOP;
+        -- 2. Lo que no tiene lote.
+        SELECT coalesce(sum(cantidad), 0) INTO conlote FROM lotes WHERE idinventario = NEW.id;
+        sinlote := greatest(coalesce(OLD.stock, 0) - conlote - consumido, 0);
+        pendiente := pendiente - least(pendiente, sinlote);
+        -- 3. Primero en vencer, primero en salir.
+        FOR r IN SELECT l.id, l.numero, l.vencimiento, l.cantidad FROM lotes l
+                 WHERE l.idinventario = NEW.id AND l.cantidad > 0
+                 ORDER BY l.vencimiento NULLS LAST, l.id FOR UPDATE OF l LOOP
+            EXIT WHEN pendiente <= 0;
+            tomar := least(pendiente, r.cantidad);
+            UPDATE lotes SET cantidad = cantidad - tomar WHERE id = r.id;
+            INSERT INTO lotesmovimientos (idlote, cambio, origen, idventa) VALUES (r.id, -tomar, origen, venta);
+            salida := salida || jsonb_build_object('inv', NEW.id, 'numero', r.numero, 'vence', r.vencimiento, 'cant', tomar);
+            pendiente := pendiente - tomar;
+        END LOOP;
+        PERFORM set_config('farmacia.lotes_salida', salida::text, true);
+    ELSIF delta > 0 THEN
+        pendiente := delta;
+        -- Anulación o devolución: regresa a los lotes de los que salió esa venta.
+        IF venta IS NOT NULL THEN
+            FOR r IN SELECT m.idlote, -sum(m.cambio) AS debe FROM lotesmovimientos m JOIN lotes l ON l.id = m.idlote
+                     WHERE m.idventa = venta AND l.idinventario = NEW.id
+                     GROUP BY m.idlote, l.vencimiento HAVING -sum(m.cambio) > 0
+                     ORDER BY l.vencimiento DESC NULLS FIRST, m.idlote DESC LOOP
+                EXIT WHEN pendiente <= 0;
+                tomar := least(pendiente, r.debe);
+                UPDATE lotes SET cantidad = cantidad + tomar WHERE id = r.idlote;
+                INSERT INTO lotesmovimientos (idlote, cambio, origen, idventa) VALUES (r.idlote, tomar, origen, venta);
+                pendiente := pendiente - tomar;
+            END LOOP;
+        END IF;
+        -- Compra o traslado: entra a los lotes indicados (los crea si no existen).
+        FOR r IN SELECT * FROM jsonb_to_recordset(entrada) AS t(inv int, numero varchar, vence date, cant numeric, compra bigint)
+                 WHERE t.inv = NEW.id AND nullif(btrim(t.numero), '') IS NOT NULL LOOP
+            EXIT WHEN pendiente <= 0;
+            tomar := least(pendiente, coalesce(r.cant, pendiente));
+            codlote := NULL;
+            SELECT id INTO codlote FROM lotes
+            WHERE idinventario = NEW.id AND upper(btrim(numero)) = upper(btrim(r.numero)) FOR UPDATE;
+            IF codlote IS NULL THEN
+                INSERT INTO lotes (idinventario, numero, vencimiento, cantidad, ingresado, idcompra)
+                VALUES (NEW.id, left(btrim(r.numero), 40), r.vence, tomar, tomar, r.compra)
+                RETURNING id INTO codlote;
+            ELSE
+                UPDATE lotes SET cantidad = cantidad + tomar, ingresado = ingresado + tomar,
+                                 vencimiento = coalesce(vencimiento, r.vence)
+                WHERE id = codlote;
+            END IF;
+            INSERT INTO lotesmovimientos (idlote, cambio, origen) VALUES (codlote, tomar, origen);
+            pendiente := pendiente - tomar;
+        END LOOP;
+    END IF;
+    -- Vencimiento del producto: el del lote con existencia que vence primero.
+    SELECT min(vencimiento), coalesce(sum(cantidad), 0) INTO minvence, conlote
+    FROM lotes WHERE idinventario = NEW.id AND cantidad > 0;
+    IF minvence IS NOT NULL THEN
+        NEW.fechavencimiento := CASE WHEN NEW.stock > conlote AND NEW.fechavencimiento IS NOT NULL
+                                     THEN least(minvence, NEW.fechavencimiento) ELSE minvence END;
+    END IF;
+    RETURN NEW;
+END
+$BODY$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS lotes_cambio_existencia ON public.inventario;
+CREATE TRIGGER lotes_cambio_existencia BEFORE UPDATE OF stock ON public.inventario
+    FOR EACH ROW WHEN (NEW.stock IS DISTINCT FROM OLD.stock) EXECUTE FUNCTION public.lotes_cambio_existencia();
+
+-- Consultas > Lotes y Vencimientos.
+CREATE OR REPLACE FUNCTION public.obtenerlotes(conexistencia boolean)
+  RETURNS TABLE (codlote int, codinv int, codigo varchar, producto varchar, bodega varchar, lote varchar,
+                 vencimiento date, diasvence int, existencia numeric, ingresado numeric, vendido numeric,
+                 ingreso timestamp, factura varchar, proveedor varchar) AS
+$$
+    SELECT l.id, i.id, i.internalcod, a.nombre, coalesce(b.nombre, '')::varchar, l.numero, l.vencimiento,
+           l.vencimiento - current_date, l.cantidad, l.ingresado,
+           coalesce((SELECT -sum(m.cambio) FROM lotesmovimientos m WHERE m.idlote = l.id AND m.idventa IS NOT NULL), 0),
+           l.fechaingreso, coalesce(c.nfactura, '')::varchar, coalesce(p.nombre, '')::varchar
+    FROM lotes l
+    JOIN inventario i ON i.id = l.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN bodegas b ON b.id = i.idbodega
+    LEFT JOIN compras c ON c.id = l.idcompra
+    LEFT JOIN proveedores p ON p.id = c.idproveedor
+    WHERE NOT conexistencia OR l.cantidad > 0
+    ORDER BY l.vencimiento NULLS LAST, a.nombre, l.numero
+$$ LANGUAGE sql STABLE;
+
+-- Trazabilidad de un lote: entradas, ventas (con cliente y documento), anulaciones y devoluciones.
+CREATE OR REPLACE FUNCTION public.obtenermovimientoslote(cod int)
+  RETURNS TABLE (fecha timestamp, origen varchar, documento varchar, cliente varchar, entrada numeric, salida numeric) AS
+$$
+    SELECT m.fecha, coalesce(m.origen, '')::varchar,
+           coalesce(t.nombre || ' ' || coalesce(btrim(v.nfactura), v.id::text), '')::varchar,
+           CASE WHEN v.id IS NULL THEN '' ELSE coalesce(nombrepersona(cl.idpersona), 'Consumidor final') END::varchar,
+           CASE WHEN m.cambio > 0 THEN m.cambio END, CASE WHEN m.cambio < 0 THEN -m.cambio END
+    FROM lotesmovimientos m
+    LEFT JOIN ventas v ON v.id = m.idventa
+    LEFT JOIN tipoventas t ON t.id = v.idtipoventa
+    LEFT JOIN clientes cl ON cl.id = v.idcliente
+    WHERE m.idlote = cod
+    ORDER BY m.fecha, m.id
+$$ LANGUAGE sql STABLE;
+
+-- Productos de una venta con lo vendido, lo ya devuelto y el precio por unidad a reembolsar
+-- (incluye el IVA del documento: total de la venta / suma de importes).
+CREATE OR REPLACE FUNCTION public.obtenerdetalledevolucion(venta bigint)
+  RETURNS TABLE (codinv int, codigo varchar, producto varchar, vendido numeric, devuelto numeric, disponible numeric,
+                 precio numeric) AS
+$$
+    WITH v AS (
+        SELECT x.total / nullif((SELECT sum(d.importe) FROM detalleventas d WHERE d.idventa = x.id), 0) AS factor
+        FROM ventas x WHERE x.id = venta
+    ), vendido AS (
+        SELECT d.idinventario, sum(d.cantidad) AS cant, sum(d.importe) AS importe
+        FROM detalleventas d WHERE d.idventa = venta GROUP BY d.idinventario
+    ), devuelto AS (
+        SELECT dd.idinventario, sum(dd.cantidad) AS cant
+        FROM detalledevoluciones dd JOIN devoluciones dv ON dv.id = dd.iddevolucion
+        WHERE dv.idventa = venta GROUP BY dd.idinventario
+    )
+    SELECT i.id, i.internalcod, a.nombre, s.cant, coalesce(r.cant, 0), s.cant - coalesce(r.cant, 0),
+           round(s.importe / nullif(s.cant, 0) * coalesce(v.factor, 1), 6)
+    FROM vendido s
+    CROSS JOIN v
+    JOIN inventario i ON i.id = s.idinventario
+    JOIN articulos a ON a.id = i.idarticulo
+    LEFT JOIN devuelto r ON r.idinventario = s.idinventario
+    ORDER BY a.nombre
+$$ LANGUAGE sql STABLE;
+
+-- Devolución parcial [{"idinv": 1, "cant": 2}, ...]: los productos vuelven a la existencia (y a sus
+-- lotes) y el efectivo sale del turno abierto de la caja indicada. Devuelve el número de devolución.
+CREATE OR REPLACE FUNCTION public.registrardevolucion(venta bigint, empleado int, motivo text, detalles json, caja int)
+  RETURNS int AS
+$BODY$
+DECLARE
+    v record;
+    turno int;
+    coddev int;
+    fila record;
+    doc varchar;
+BEGIN
+    SELECT x.*, t.nombre AS tipo INTO v FROM ventas x LEFT JOIN tipoventas t ON t.id = x.idtipoventa
+    WHERE x.id = venta FOR UPDATE OF x;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La venta no existe';
+    END IF;
+    IF v.estado IS FALSE THEN
+        RAISE EXCEPTION 'La venta está anulada: no se puede devolver';
+    END IF;
+    IF nullif(btrim(motivo), '') IS NULL THEN
+        RAISE EXCEPTION 'Escriba el motivo de la devolución';
+    END IF;
+    IF detalles IS NULL OR NOT EXISTS (SELECT 1 FROM json_to_recordset(detalles) AS t(cant numeric) WHERE t.cant > 0) THEN
+        RAISE EXCEPTION 'Indique la cantidad a devolver de al menos un producto';
+    END IF;
+    IF EXISTS (SELECT 1 FROM json_to_recordset(detalles) AS t(cant numeric) WHERE t.cant < 0) THEN
+        RAISE EXCEPTION 'Las cantidades a devolver no pueden ser negativas';
+    END IF;
+    SELECT d.producto, d.vendido, d.devuelto, d.disponible, p.cant INTO fila
+    FROM (SELECT t.idinv, sum(t.cant) AS cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric)
+          WHERE t.cant > 0 GROUP BY t.idinv) p
+    LEFT JOIN obtenerdetalledevolucion(venta) d ON d.codinv = p.idinv
+    WHERE d.codinv IS NULL OR p.cant > d.disponible
+    LIMIT 1;
+    IF FOUND THEN
+        IF fila.producto IS NULL THEN
+            RAISE EXCEPTION 'Uno de los productos no pertenece a la venta';
+        END IF;
+        RAISE EXCEPTION 'De % se vendieron % y ya se devolvieron %: se pueden devolver % como máximo',
+            fila.producto, fila.vendido, fila.devuelto, fila.disponible;
+    END IF;
+    turno := turnoabierto(caja);
+    IF turno IS NULL THEN
+        RAISE EXCEPTION 'La caja está cerrada: ábrala para entregar el efectivo de la devolución';
+    END IF;
+    doc := coalesce(v.tipo, 'Venta') || ' ' || coalesce(btrim(v.nfactura), v.id::text);
+
+    INSERT INTO devoluciones (idventa, idempleado, idcorte, total, motivo)
+    VALUES (venta, empleado, turno, 0, btrim(motivo)) RETURNING id INTO coddev;
+    INSERT INTO detalledevoluciones (iddevolucion, idinventario, cantidad, preciounitario, importe)
+    SELECT coddev, p.idinv, p.cant, d.precio, round(p.cant * d.precio, 2)
+    FROM (SELECT t.idinv, sum(t.cant) AS cant FROM json_to_recordset(detalles) AS t(idinv int, cant numeric)
+          WHERE t.cant > 0 GROUP BY t.idinv) p
+    JOIN obtenerdetalledevolucion(venta) d ON d.codinv = p.idinv;
+    UPDATE devoluciones SET total = (SELECT sum(importe) FROM detalledevoluciones WHERE iddevolucion = coddev)
+    WHERE id = coddev;
+
+    -- Existencias (con kárdex) y lotes: regresan a los lotes de los que salió la venta.
+    PERFORM set_config('farmacia.venta', venta::text, true);
+    FOR fila IN SELECT idinventario, cantidad FROM detalledevoluciones WHERE iddevolucion = coddev ORDER BY idinventario LOOP
+        PERFORM ajustarinventario(fila.idinventario, fila.cantidad, 'Devolución N° ' || coddev || ' de ' || doc,
+                                  empleado, 'Devolución');
+    END LOOP;
+    PERFORM set_config('farmacia.venta', '', true);
+    RETURN coddev;
+END
+$BODY$ LANGUAGE plpgsql;
+
+-- Devoluciones de una venta (para la consulta y la reimpresión).
+CREATE OR REPLACE FUNCTION public.obtenerdevoluciones(venta bigint)
+  RETURNS TABLE (cod int, fecha timestamp, total numeric, motivo text, empleado varchar, productos int) AS
+$$
+    SELECT d.id, d.fecha, d.total, d.motivo, coalesce(nombreempleado(d.idempleado), '')::varchar,
+           (SELECT count(*) FROM detalledevoluciones x WHERE x.iddevolucion = d.id)::int
+    FROM devoluciones d WHERE d.idventa = venta ORDER BY d.id
+$$ LANGUAGE sql STABLE;
+
+-- ---------------------------------------------------------------------
+-- 17. Permisos del usuario de la aplicación sobre las tablas nuevas (siempre al final)
 --    Si la aplicación se conecta con un usuario propio (por ejemplo,
 --    farmacia_app) se le dan los mismos permisos sobre las tablas creadas
 --    por este script.

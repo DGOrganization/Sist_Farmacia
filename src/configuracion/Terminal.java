@@ -80,4 +80,35 @@ public final class Terminal {
     public static void setCarpetaRespaldos(String carpeta) {
         guardar("respaldo.carpeta", carpeta);
     }
+
+    /** Respaldo automático diario de la base de datos desde este equipo. */
+    public static boolean isRespaldoAutomatico() {
+        return Boolean.parseBoolean(leer("respaldo.automatico", "false"));
+    }
+
+    public static void setRespaldoAutomatico(boolean valor) {
+        guardar("respaldo.automatico", String.valueOf(valor));
+    }
+
+    /** Cuántos respaldos automáticos se conservan (los más viejos se borran). */
+    public static int getRespaldosConservar() {
+        try {
+            return Math.max(1, Integer.parseInt(leer("respaldo.conservar", "10").trim()));
+        } catch (NumberFormatException ex) {
+            return 10;
+        }
+    }
+
+    public static void setRespaldosConservar(int cantidad) {
+        guardar("respaldo.conservar", String.valueOf(Math.max(1, cantidad)));
+    }
+
+    /** Resultado del último respaldo automático (para mostrarlo en la pantalla de respaldo). */
+    public static String getUltimoRespaldoAutomatico() {
+        return leer("respaldo.ultimo", "");
+    }
+
+    public static void setUltimoRespaldoAutomatico(String texto) {
+        guardar("respaldo.ultimo", texto);
+    }
 }

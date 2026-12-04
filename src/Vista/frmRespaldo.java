@@ -57,6 +57,7 @@ public class frmRespaldo extends JInternalFrame {
         info.add(new JLabel("Base de datos: " + d.base() + " en " + d.servidor() + ":" + d.puerto()));
         info.add(lblHerramienta);
         info.add(lblCarpeta);
+        info.add(panelAutomatico());
         JPanel arriba = new JPanel(new BorderLayout());
         arriba.add(info, BorderLayout.CENTER);
         arriba.add(Ui.fila(Ui.boton("Crear respaldo ahora", "save24.png", e -> respaldar()),
@@ -92,6 +93,44 @@ public class frmRespaldo extends JInternalFrame {
                         : "Herramienta: " + herramientas.descripcion());
             }
         }.execute();
+    }
+
+    final javax.swing.JCheckBox chkAutomatico = new javax.swing.JCheckBox("Respaldo automático diario");
+    final javax.swing.JSpinner spConservar = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(10, 1, 365, 1));
+    final JLabel lblAutomatico = new JLabel();
+
+    /** Opciones del respaldo automático (se guardan en Terminal.properties de este equipo). */
+    private JPanel panelAutomatico() {
+        chkAutomatico.setName("chkAutomatico");
+        spConservar.setName("spConservar");
+        lblAutomatico.setName("lblAutomatico");
+        chkAutomatico.setSelected(Terminal.isRespaldoAutomatico());
+        chkAutomatico.setToolTipText("Al iniciar sesión y cada hora: si todavía no hay respaldo de hoy, se crea en segundo plano");
+        spConservar.setValue(Terminal.getRespaldosConservar());
+        mostrarUltimoAutomatico();
+        chkAutomatico.addActionListener(e -> {
+            Terminal.setRespaldoAutomatico(chkAutomatico.isSelected());
+            if (chkAutomatico.isSelected()) {
+                RespaldoAutomatico.iniciar();
+                RespaldoAutomatico.revisarEnSegundoPlano();
+                lblAutomatico.setText("Se creará el respaldo de hoy en segundo plano si todavía no existe.");
+            } else {
+                mostrarUltimoAutomatico();
+            }
+        });
+        spConservar.addChangeListener(e -> Terminal.setRespaldosConservar((Integer) spConservar.getValue()));
+        JPanel p = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        p.add(chkAutomatico);
+        p.add(new JLabel("   Conservar los últimos "));
+        p.add(spConservar);
+        p.add(new JLabel(" respaldos automáticos (los manuales no se borran)   "));
+        p.add(lblAutomatico);
+        return p;
+    }
+
+    private void mostrarUltimoAutomatico() {
+        String u = Terminal.getUltimoRespaldoAutomatico();
+        lblAutomatico.setText(u.isBlank() ? "" : "Último: " + u);
     }
 
     static Path carpeta() {

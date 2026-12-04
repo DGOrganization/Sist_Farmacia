@@ -42,13 +42,43 @@ public class frmConsultarVentas extends javax.swing.JInternalFrame {
         btnReimprimir.addActionListener(e -> reimprimir());
         jPanel2.removeAll();
         jPanel2.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 60, 12));
-        for (javax.swing.JButton b : new javax.swing.JButton[]{btnDetalle, btnReimprimir, btnAnular}) {
+        btnDevolucion.setName("btnDevolucion");
+        btnDevolucion.setFont(btnAnular.getFont());
+        btnDevolucion.setToolTipText("El cliente regresa una parte de los productos de la venta seleccionada");
+        java.net.URL icono = getClass().getResource("/Iconos/back24.png");
+        if (icono != null) {
+            btnDevolucion.setIcon(new javax.swing.ImageIcon(icono));
+        }
+        btnDevolucion.addActionListener(e -> devolucion());
+        for (javax.swing.JButton b : new javax.swing.JButton[]{btnDetalle, btnReimprimir, btnDevolucion, btnAnular}) {
             b.setPreferredSize(new java.awt.Dimension(b.getPreferredSize().width + 10, 41));
             jPanel2.add(b);
         }
     }
 
     private final javax.swing.JButton btnReimprimir = new javax.swing.JButton("Reimprimir");
+    private final javax.swing.JButton btnDevolucion = new javax.swing.JButton("Devolución");
+
+    /** Devolución parcial de la venta seleccionada (frmDevolucion). */
+    private void devolucion() {
+        int fila = jtVentas.getSelectedRow();
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Selecciona una venta primero",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Venta venta = (Venta) jtVentas.getValueAt(fila, 0);
+        if (!venta.isEstado()) {
+            JOptionPane.showMessageDialog(this, "La venta está anulada: no se puede devolver",
+                    new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        String documento = (venta.getTipo() == null ? "Venta" : venta.getTipo().getNombre()) + " " + venta;
+        if (frmDevolucion.mostrar(this, venta.getId(), documento) != null) {
+            ventaList = controlador.Obtener();
+            buscarTXT();
+        }
+    }
 
     private void reimprimir() {
         int fila = jtVentas.getSelectedRow();

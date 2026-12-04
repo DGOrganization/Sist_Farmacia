@@ -498,3 +498,147 @@ BEGIN
     END IF;
     RAISE NOTICE 'Alertas, bodegas, traslados, precios e importación correctos';
 END $$;
+
+-- Reportes y kárdex, lotes (primero en vencer, primero en salir), devoluciones parciales y cajas.
+DO $$
+DECLARE
+    inv int;
+    prov int;
+    uni int;
+    turno int;
+    v bigint;
+    dev int;
+    destino int;
+    s numeric;
+    txt text;
+    r record;
+BEGIN
+    SELECT id, stock, idunidad INTO inv, s, uni FROM inventario WHERE internalcod = 'VERIF1' ORDER BY id LIMIT 1;
+    SELECT min(id) INTO prov FROM proveedores;
+    IF inv IS NULL OR prov IS NULL THEN RAISE EXCEPTION 'Faltan datos de prueba (VERIF1 o proveedor)'; END IF;
+    -- Compras con lote y validaciones.
+    PERFORM registrarcompra('VERIF-L1', '', 0, 1, prov, json_build_array(json_build_object(
+        'idinv', inv, 'cant', 3, 'precio', 1, 'lote', 'LA', 'vence', current_date + 90)));
+    PERFORM registrarcompra('VERIF-L2', '', 0, 1, prov, json_build_array(json_build_object(
+        'idinv', inv, 'cant', 4, 'precio', 1, 'lote', 'lb', 'vence', current_date + 15)));
+    BEGIN
+        PERFORM registrarcompra('VERIF-L3', '', 0, 1, prov, json_build_array(json_build_object(
+            'idinv', inv, 'cant', 1, 'precio', 1, 'lote', 'LC')));
+        RAISE EXCEPTION 'Se aceptó un lote sin vencimiento';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Escriba el lote y el vencimiento de %' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarcompra('VERIF-L3', '', 0, 1, prov, json_build_array(json_build_object(
+            'idinv', inv, 'cant', 1, 'precio', 1, 'lote', 'LC', 'vence', current_date - 1)));
+        RAISE EXCEPTION 'Se aceptó un lote vencido';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El lote LC de % ya está vencido%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        PERFORM registrarcompra('VERIF-L3', '', 0, 1, prov, json_build_array(json_build_object(
+            'idinv', inv, 'cant', 1, 'precio', 1, 'lote', 'LB', 'vence', current_date + 40)));
+        RAISE EXCEPTION 'Se aceptó otro vencimiento para el mismo lote';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'El lote LB de % ya está registrado con vencimiento%' THEN RAISE; END IF;
+    END;
+    IF (SELECT string_agg(numero || '=' || cantidad, ',' ORDER BY id) FROM lotes WHERE idinventario = inv) <> 'LA=3.00,lb=4.00' THEN
+        RAISE EXCEPTION 'Lotes de la compra: %', (SELECT string_agg(numero || '=' || cantidad, ',') FROM lotes WHERE idinventario = inv);
+    END IF;
+
+    -- Venta: primero lo que no tiene lote, luego el lote que vence antes.
+    turno := coalesce(turnoabierto(1), abrircaja(1, 1, 0));
+    v := registrarventa(0, 1, (s + 2) * 2, 0, NULL, '', json_build_array(json_build_object(
+        'idinv', inv, 'cant', s + 2, 'unidad', uni, 'precio', 2, 'imp', (s + 2) * 2, 'descpor', 0)),
+        (s + 2) * 2, 0, '', 1, 1);
+    SELECT string_agg(numero || '=' || cantidad, ',' ORDER BY id) INTO txt FROM lotes WHERE idinventario = inv;
+    IF txt <> 'LA=3.00,lb=2.00' THEN RAISE EXCEPTION 'La venta no salió del lote que vence primero: %', txt; END IF;
+    IF (SELECT fechavencimiento FROM inventario WHERE id = inv) <> current_date + 15 THEN
+        RAISE EXCEPTION 'El vencimiento del producto no es el del lote más próximo';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM obteneralertasinventario(30) WHERE codinv = inv AND alerta = 'Por vencer'
+                   AND producto LIKE '% - lote lb' AND existencia = 2) THEN
+        RAISE EXCEPTION 'Falta la alerta por lote';
+    END IF;
+
+    -- Devolución parcial: vuelve al lote del que salió y el efectivo sale del turno.
+    BEGIN
+        PERFORM registrardevolucion(v, 1, 'x', json_build_array(json_build_object('idinv', inv, 'cant', s + 3)), 1);
+        RAISE EXCEPTION 'Se devolvió más de lo vendido';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'De % se vendieron %' THEN RAISE; END IF;
+    END;
+    dev := registrardevolucion(v, 1, 'Verificación', json_build_array(json_build_object('idinv', inv, 'cant', 3)), 1);
+    IF (SELECT total FROM devoluciones WHERE id = dev) <> 6.00 THEN RAISE EXCEPTION 'Total de la devolución'; END IF;
+    SELECT string_agg(numero || '=' || cantidad, ',' ORDER BY id) INTO txt FROM lotes WHERE idinventario = inv;
+    IF txt <> 'LA=3.00,lb=4.00' OR (SELECT stock FROM inventario WHERE id = inv) <> 8 THEN
+        RAISE EXCEPTION 'La devolución no regresó al lote: % (existencia %)', txt, (SELECT stock FROM inventario WHERE id = inv);
+    END IF;
+    IF (SELECT disponible FROM obtenerdetalledevolucion(v)) <> s - 1 THEN RAISE EXCEPTION 'Disponible para devolver'; END IF;
+    IF (SELECT devoluciones FROM resumencaja(ARRAY[turno])) < 6 THEN RAISE EXCEPTION 'La caja no descuenta la devolución'; END IF;
+    BEGIN
+        PERFORM anularventas(v);
+        RAISE EXCEPTION 'Se anuló una venta con devoluciones';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'La venta tiene devoluciones parciales%' THEN RAISE; END IF;
+    END;
+    IF (SELECT estado || '/' || devuelto FROM reporteventas(current_date, current_date) WHERE codigo = v) <> 'Con devolución/6.00' THEN
+        RAISE EXCEPTION 'El reporte de ventas no muestra la devolución';
+    END IF;
+
+    -- Traslado: los lotes viajan con el producto (1 sin lote y 1 del lote que vence primero).
+    SELECT min(b.id) INTO destino FROM bodegas b
+    WHERE coalesce(b.estado, true) AND b.id <> (SELECT idbodega FROM inventario WHERE id = inv);
+    PERFORM registrartraslado((SELECT idbodega FROM inventario WHERE id = inv), destino, 1, '',
+                              json_build_array(json_build_object('idinv', inv, 'cant', 2)));
+    IF NOT EXISTS (SELECT 1 FROM lotes l JOIN inventario i ON i.id = l.idinventario
+                   WHERE i.internalcod = 'VERIF1' AND i.idbodega = destino AND l.numero = 'lb' AND l.cantidad = 1) THEN
+        RAISE EXCEPTION 'El lote no llegó a la bodega de destino';
+    END IF;
+
+    -- Anular la compra saca del lote que trajo.
+    PERFORM anularcompra((SELECT id FROM compras WHERE nfactura = 'VERIF-L1'), 1, 'Verificación');
+    IF (SELECT cantidad FROM lotes WHERE idinventario = inv AND numero = 'LA') <> 0 THEN
+        RAISE EXCEPTION 'La anulación de la compra no salió de su lote';
+    END IF;
+    IF (SELECT count(*) FROM obtenerlotes(true) WHERE codinv = inv) <> 1 THEN RAISE EXCEPTION 'obtenerlotes'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM obtenermovimientoslote((SELECT id FROM lotes WHERE idinventario = inv AND numero = 'lb'))
+                   WHERE origen = 'Devolución' AND entrada = 2) THEN
+        RAISE EXCEPTION 'La trazabilidad del lote no muestra la devolución';
+    END IF;
+
+    -- Kárdex: incluye ventas y devoluciones, y el saldo final es la existencia.
+    SELECT string_agg(DISTINCT tipo, ',' ORDER BY tipo) INTO txt FROM obtenerkardex(inv, current_date, current_date);
+    IF txt NOT LIKE '%Compra%' OR txt NOT LIKE '%Devolución%' OR txt NOT LIKE '%Venta%' OR txt NOT LIKE '%Traslado%' THEN
+        RAISE EXCEPTION 'Kárdex incompleto: %', txt;
+    END IF;
+    -- Última fila en el orden del kárdex (aquí todo ocurre en la misma transacción, con la misma hora).
+    IF (SELECT k.saldo FROM (SELECT saldo, row_number() OVER () AS n FROM obtenerkardex(inv, current_date - 400, current_date)) k
+        ORDER BY k.n DESC LIMIT 1) <> (SELECT stock FROM inventario WHERE id = inv) THEN
+        RAISE EXCEPTION 'El saldo del kárdex no coincide con la existencia';
+    END IF;
+    IF (SELECT final FROM reportemovimientos(current_date, current_date, NULL) WHERE codinv = inv)
+       <> (SELECT stock FROM inventario WHERE id = inv) THEN
+        RAISE EXCEPTION 'Resumen de movimientos';
+    END IF;
+    PERFORM * FROM reportecompras(current_date - 30, current_date);
+    PERFORM * FROM reportecortes(current_date - 30, current_date);
+    PERFORM * FROM reportebodegas(NULL);
+    PERFORM * FROM reporteprecios(NULL, NULL);
+    PERFORM * FROM reporteclientes(current_date - 30, current_date);
+    PERFORM * FROM reporteproveedores(current_date - 30, current_date);
+    PERFORM * FROM reporteventasproducto(current_date - 30, current_date);
+    IF (SELECT devuelto FROM reporteventasdia(current_date, current_date)) < 6 THEN RAISE EXCEPTION 'Ventas por día'; END IF;
+
+    -- Cajas y versión.
+    PERFORM guardarcaja('Caja de verificación');
+    BEGIN
+        PERFORM guardarcaja('caja de verificación ');
+        RAISE EXCEPTION 'Se aceptó una caja repetida';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM NOT LIKE 'Ya existe una caja llamada%' THEN RAISE; END IF;
+    END;
+    IF (SELECT count(*) FROM estadocajas() e WHERE e.turno IS NOT NULL) < 1 THEN RAISE EXCEPTION 'estadocajas'; END IF;
+    IF versionbd() <> '2026.12' THEN RAISE EXCEPTION 'versionbd'; END IF;
+    RAISE NOTICE 'Reportes, kárdex, lotes, devoluciones y cajas correctos';
+END $$;

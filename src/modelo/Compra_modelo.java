@@ -38,6 +38,12 @@ public class Compra_modelo {
                 detalle_c.put("unidad", detalle.getInventario().getUnidad().getId());
                 detalle_c.put("precio", detalle.getPrecio());
                 detalle_c.put("imp", detalle.getImporte());
+                if (detalle.getLote() != null && !detalle.getLote().isBlank()) {
+                    detalle_c.put("lote", detalle.getLote().trim());
+                }
+                if (detalle.getVencimiento() != null) {
+                    detalle_c.put("vence", detalle.getVencimiento().toString());
+                }
                 detalles_c.put(detalle_c);
             });
             PGobject detalles = new PGobject();

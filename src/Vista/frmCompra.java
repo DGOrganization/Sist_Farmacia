@@ -44,7 +44,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
         jTableDetalleCompra.setDefaultRenderer(Object.class, new RenderizadorBoton());
         jTableDetalleCompra.setRowHeight(25);
         controlador = new Compra_controlador();
-        Object[] columnas = {"Producto", "Cantidad", "Precio ($)", "Importe", "¿Quitar?"};
+        Object[] columnas = {"Producto", "Cantidad", "Precio ($)", "Importe", "Lote", "Vence", "¿Quitar?"};
         DefaultTableModel modelo = new DefaultTableModelImpl();
         modelo.setColumnIdentifiers(columnas);
         jTableDetalleCompra.setModel(modelo);
@@ -78,6 +78,8 @@ public class frmCompra extends javax.swing.JInternalFrame {
                     BigDecimal.ONE,
                     costo,
                     costo,
+                    "",
+                    "",
                     new JButton("¿Quitar?")
                 };
                 modelo.addRow(nuevaFila);
@@ -119,6 +121,21 @@ public class frmCompra extends javax.swing.JInternalFrame {
         panel.add(txtCantidad);
         panel.add(new javax.swing.JLabel("Costo unitario ($):"));
         panel.add(cboCosto);
+        // Lote y vencimiento (opcionales): con ellos se lleva la existencia por lote y se vende
+        // primero el que vence antes.
+        javax.swing.JTextField txtLote = new javax.swing.JTextField(String.valueOf(modelo.getValueAt(fila, 4)), 10);
+        txtLote.setName("txtLote");
+        com.toedter.calendar.JDateChooser dcVence = new com.toedter.calendar.JDateChooser();
+        dcVence.setName("dcVence");
+        dcVence.setDateFormatString("dd/MM/yyyy");
+        java.time.LocalDate venceActual = fechaVence(modelo.getValueAt(fila, 5));
+        if (venceActual != null) {
+            dcVence.setDate(java.util.Date.from(venceActual.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()));
+        }
+        panel.add(new javax.swing.JLabel("Lote (opcional):"));
+        panel.add(txtLote);
+        panel.add(new javax.swing.JLabel("Vencimiento del lote:"));
+        panel.add(dcVence);
         javax.swing.SwingUtilities.invokeLater(() -> { txtCantidad.requestFocusInWindow(); txtCantidad.selectAll(); });
         while (true) {
             if (JOptionPane.showConfirmDialog(this, panel, "Editar producto de la compra", JOptionPane.OK_CANCEL_OPTION,
@@ -130,6 +147,21 @@ public class frmCompra extends javax.swing.JInternalFrame {
                 BigDecimal costo = new BigDecimal(String.valueOf(cboCosto.getEditor().getItem()).trim()
                         .replace("$", "").replace(',', '.'));
                 if (cantidad.signum() <= 0 || costo.signum() < 0) throw new NumberFormatException();
+                String lote = txtLote.getText().trim();
+                java.time.LocalDate vence = dcVence.getDate() == null ? null
+                        : dcVence.getDate().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                if (lote.isEmpty() != (vence == null)) {
+                    JOptionPane.showMessageDialog(this, "Escriba el lote y su vencimiento, o deje los dos vacíos",
+                            new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                if (vence != null && vence.isBefore(java.time.LocalDate.now())) {
+                    JOptionPane.showMessageDialog(this, "El lote ya está vencido",
+                            new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                modelo.setValueAt(lote, fila, 4);
+                modelo.setValueAt(vence == null ? "" : vence.format(Ui.FECHA), fila, 5);
                 modelo.setValueAt(cantidad, fila, 1);
                 modelo.setValueAt(costo, fila, 2);
                 modelo.setValueAt(cantidad.multiply(costo).setScale(2, RoundingMode.HALF_UP), fila, 3);
@@ -139,6 +171,19 @@ public class frmCompra extends javax.swing.JInternalFrame {
                 JOptionPane.showMessageDialog(this, "La cantidad debe ser mayor que cero y el costo un número válido",
                         new Gestionar().Leer("Empresa", "nombre"), JOptionPane.WARNING_MESSAGE);
             }
+        }
+    }
+
+    /** Fecha de la columna "Vence" (texto dd/MM/yyyy) o null. */
+    private static java.time.LocalDate fechaVence(Object valor) {
+        String s = valor == null ? "" : valor.toString().trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(s, Ui.FECHA);
+        } catch (java.time.format.DateTimeParseException ex) {
+            return null;
         }
     }
 
@@ -515,7 +560,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
             Inventario inv = (Inventario) jTableDetalleCompra.getValueAt(fila, 0);
             lblProducto.setText(inv.toString());
             lblCodigo.setText(inv.getCodigoInterno());
-            if (columna == 4) {
+            if (columna == 6) {
                 int respuesta = JOptionPane.showConfirmDialog(this, "¿Quitar " + inv + " de la compra?",
                         new Gestionar().Leer("Empresa", "nombre"), JOptionPane.YES_NO_OPTION);
                 if (respuesta == JOptionPane.YES_OPTION) {
@@ -525,7 +570,7 @@ public class frmCompra extends javax.swing.JInternalFrame {
                     lblTotalProd.setText(String.valueOf(modelo.getRowCount()));
                     calcularTotal();
                 }
-            } else if (columna == 1 || columna == 2 || evt.getClickCount() == 2) {
+            } else if (columna == 1 || columna == 2 || columna == 4 || columna == 5 || evt.getClickCount() == 2) {
                 editarLinea(fila);
             }
         }
@@ -547,6 +592,8 @@ public class frmCompra extends javax.swing.JInternalFrame {
                 detalle.setCantidad(new BigDecimal(jTableDetalleCompra.getValueAt(i, 1).toString()));
                 detalle.setPrecio(new BigDecimal(jTableDetalleCompra.getValueAt(i, 2).toString()));
                 detalle.setImporte(new BigDecimal(jTableDetalleCompra.getValueAt(i, 3).toString()));
+                detalle.setLote(String.valueOf(jTableDetalleCompra.getValueAt(i, 4)).trim());
+                detalle.setVencimiento(fechaVence(jTableDetalleCompra.getValueAt(i, 5)));
                 detalles.add(detalle);
             }
             compra.setDetalle(detalles);
