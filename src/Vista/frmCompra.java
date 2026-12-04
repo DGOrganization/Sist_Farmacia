@@ -55,20 +55,71 @@ public class frmCompra extends javax.swing.JInternalFrame {
         };
         Timer t = new Timer(100, updateClockAction);
         t.start();
+        configurarAtajos();
+    }
+
+    static final String[][] TECLAS = {
+        {"F1", "Esta ayuda", "ayuda"},
+        {"F2", "Buscar producto (doble clic o Enter para agregarlo; si ya está en la compra, se edita)", "producto"},
+        {"F3", "Elegir proveedor", "proveedor"},
+        {"F4", "Editar cantidad, costo, lote y vencimiento del producto seleccionado (o del último)", "editar"},
+        {"Supr", "En la tabla: quita el producto seleccionado", "quitar"},
+        {"F12", "Guardar la compra", "guardar"}
+    };
+
+    private void configurarAtajos() {
+        javax.swing.JComponent raiz = getRootPane();
+        Atajos.tecla(raiz, "F1", () -> Atajos.mostrarAyuda(this, getTitle(), TECLAS));
+        Atajos.tecla(raiz, "F2", () -> btnBuscarProducto.doClick());
+        Atajos.tecla(raiz, "F3", () -> btnSeleccionarProveedor.doClick());
+        Atajos.tecla(raiz, "F4", () -> {
+            int n = jTableDetalleCompra.getRowCount();
+            if (n > 0) {
+                int fila = jTableDetalleCompra.getSelectedRow() < 0 ? n - 1 : jTableDetalleCompra.getSelectedRow();
+                jTableDetalleCompra.setRowSelectionInterval(fila, fila);
+                editarLinea(fila);
+            }
+        });
+        Atajos.tecla(raiz, "F12", () -> btnGuardar.doClick());
+        Atajos.teclaEn(jTableDetalleCompra, "DELETE", this::quitarSeleccionado);
+        btnBuscarProducto.setToolTipText("Buscar producto (F2)");
+        btnSeleccionarProveedor.setToolTipText("Elegir proveedor (F3)");
+        btnEditarProducto.setToolTipText("Editar producto (F4 o doble clic)");
+        btnGuardar.setToolTipText("Guardar la compra (F12)");
+        setTitle(getTitle() + "   (F1: teclas rápidas)");
+    }
+
+    private void quitarSeleccionado() {
+        int fila = jTableDetalleCompra.getSelectedRow();
+        if (fila < 0) {
+            return;
+        }
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleCompra.getModel();
+        Inventario inv = (Inventario) modelo.getValueAt(fila, 0);
+        if (JOptionPane.showConfirmDialog(this, "¿Quitar " + inv + " de la compra?", new Gestionar().Leer("Empresa", "nombre"),
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+            modelo.removeRow(fila);
+            lblProducto.setText("");
+            lblCodigo.setText("");
+            lblTotalProd.setText(String.valueOf(modelo.getRowCount()));
+            calcularTotal();
+        }
     }
     private void AñadirDetalle(Inventario inventarioActual) {
         DefaultTableModel modelo = (DefaultTableModel) jTableDetalleCompra.getModel();
         if (!inventarioActual.equals(new Inventario())) {
-            boolean encontrado = false;
+            int encontrado = -1;
             for (int i = 0; i < modelo.getRowCount(); i++) {
                 Inventario comparador = (Inventario) (modelo.getValueAt(i, 0));
                 if (comparador.getId() == inventarioActual.getId()) {
-                    encontrado = true;
+                    encontrado = i;
                     break;
                 }
             }
-            if (encontrado) {
-                JOptionPane.showMessageDialog(this, "Ya se agrego este producto", "Sistemas de Compras y Ventas - Compras", JOptionPane.WARNING_MESSAGE);
+            if (encontrado >= 0) {
+                // Ya está en la compra: se abre su línea para corregir la cantidad.
+                jTableDetalleCompra.setRowSelectionInterval(encontrado, encontrado);
+                editarLinea(encontrado);
             } else {
                 // Costo sugerido: el primer precio registrado (se corrige con "Editar").
                 BigDecimal costo = inventarioActual.getPrecio() == null || inventarioActual.getPrecio().isEmpty()

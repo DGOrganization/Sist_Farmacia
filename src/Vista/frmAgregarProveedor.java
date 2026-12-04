@@ -40,6 +40,32 @@ public class frmAgregarProveedor extends javax.swing.JDialog {
         proveedorList = controlador.Obtener();
         cargarDatos(proveedorList);
         changeText();
+        proveedor_sel = new Proveedor();   // cerrar sin elegir no debe fallar en quien abrió la búsqueda
+        jtProveedores.setName("jtProveedores");
+        txtBusqueda.setName("txtBusqueda");
+        Atajos.dobleClic(jtProveedores, this::SeleccionarProveedor);
+        Atajos.enterEnTabla(jtProveedores, this::SeleccionarProveedor);
+        Atajos.flechasEnBusqueda(txtBusqueda, jtProveedores);
+        Atajos.escapeCierra(this, () -> {
+            proveedor_sel = new Proveedor();
+            setVisible(false);
+        });
+        setTitle((getTitle() == null || getTitle().isBlank() ? "Proveedores" : getTitle())
+                + "  —  Enter o doble clic: elegir · Esc: cerrar");
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowOpened(java.awt.event.WindowEvent e) {
+                txtBusqueda.requestFocusInWindow();
+            }
+        });
+    }
+
+    /** Enter en la búsqueda: si nada está seleccionado, elige la primera fila. */
+    private void seleccionarDesdeBusqueda() {
+        if (jtProveedores.getSelectedRow() < 0 && jtProveedores.getRowCount() > 0) {
+            jtProveedores.setRowSelectionInterval(0, 0);
+        }
+        SeleccionarProveedor();
     }
     
     private void cargarDatos(List<Proveedor> lista){
@@ -94,7 +120,6 @@ public class frmAgregarProveedor extends javax.swing.JDialog {
         int fila = jtProveedores.getSelectedRow();
         if(fila > -1){
             proveedor_sel = proveedorList.get(proveedorList.indexOf((Proveedor) jtProveedores.getValueAt(fila, 0)));
-            System.out.println("Proveedor seleccionado = " + proveedor_sel);
             this.setVisible(false);
         } else {
             JOptionPane.showMessageDialog(
@@ -259,17 +284,13 @@ public class frmAgregarProveedor extends javax.swing.JDialog {
     }//GEN-LAST:event_btnSeleccionaActionPerformed
 
     private void txtBusquedaKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtBusquedaKeyPressed
-        // TODO add your handling code here:
         if(evt.getKeyCode() == KeyEvent.VK_ENTER){
-            SeleccionarProveedor();
+            seleccionarDesdeBusqueda();
         }
     }//GEN-LAST:event_txtBusquedaKeyPressed
 
     private void jtProveedoresKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_jtProveedoresKeyPressed
-        // TODO add your handling code here:
-        if(evt.getKeyCode() == KeyEvent.VK_ENTER){
-            SeleccionarProveedor();
-        }
+        // Enter en la tabla lo atiende Atajos.enterEnTabla.
     }//GEN-LAST:event_jtProveedoresKeyPressed
 
     /**

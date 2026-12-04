@@ -30,6 +30,14 @@ public class frmPagoVenta extends javax.swing.JDialog {
         ventaActual = new Venta();
         changeText();
         new Validaciones().validarSoloDecimales(txtPago);
+        // Teclado: se escribe lo que entrega el cliente y Enter (o F12) cobra; Esc cancela.
+        getRootPane().setDefaultButton(btnAceptar);
+        Atajos.tecla(getRootPane(), "F12", () -> { if (btnAceptar.isEnabled()) btnAceptar.doClick(); });
+        Atajos.escapeCierra(this, () -> lblSalirMouseClicked(null));
+        // El campo con formato usa Enter y Esc para confirmar o deshacer lo escrito: aquí cobran o cancelan.
+        Atajos.teclaEn(txtPago, "ENTER", () -> { if (btnAceptar.isEnabled()) btnAceptar.doClick(); });
+        Atajos.teclaEn(txtPago, "ESCAPE", () -> lblSalirMouseClicked(null));
+        txtPago.setToolTipText("Efectivo que entrega el cliente · Enter o F12: cobrar · Esc: cancelar");
     }
     
     private void CalcularCambio(){
@@ -310,6 +318,8 @@ public class frmPagoVenta extends javax.swing.JDialog {
         lblLetrasT.setText(new Validaciones().Convertir(lblTotal.getText(), true));
         txtPago.setText(ventaActual.getTotal().toString());
         CalcularCambio();
+        txtPago.requestFocusInWindow();
+        txtPago.selectAll();
     }//GEN-LAST:event_formWindowOpened
 
     private void lblSalirMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblSalirMouseClicked

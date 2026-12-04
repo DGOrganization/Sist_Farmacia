@@ -580,6 +580,7 @@ public class frmMenu extends javax.swing.JFrame {
         }
         try {
             internalFrame.setMaximum(true);
+            internalFrame.setSelected(true);   // el cursor queda en el código rápido
         } catch (PropertyVetoException ex) {
             Logger.getLogger(frmMenu.class.getName()).log(Level.SEVERE, null, ex);
         }
@@ -1053,6 +1054,27 @@ public class frmMenu extends javax.swing.JFrame {
         lblCaja.setName("lblCaja");
         tblSesion.add(new javax.swing.JToolBar.Separator());
         tblSesion.add(lblCaja);
+        teclasDelMenu();
+    }
+
+    /**
+     * Teclas para abrir las pantallas más usadas sin el ratón (se ven a la derecha de cada opción).
+     * Ctrl+Mayús no choca con copiar/pegar ni con las teclas F de cada pantalla. Una opción sin
+     * permiso sigue desactivada y su tecla no hace nada.
+     */
+    private void teclasDelMenu() {
+        int cs = java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK;
+        Object[][] teclas = {
+            {smVentas, java.awt.event.KeyEvent.VK_V}, {smCompras, java.awt.event.KeyEvent.VK_C},
+            {smCorteCaja, java.awt.event.KeyEvent.VK_K}, {smConsVentas, java.awt.event.KeyEvent.VK_D},
+            {miProducto, java.awt.event.KeyEvent.VK_A}, {smClientes, java.awt.event.KeyEvent.VK_L},
+            {jMenuMovimiento, java.awt.event.KeyEvent.VK_M}, {miAlertas, java.awt.event.KeyEvent.VK_E},
+            {miLotes, java.awt.event.KeyEvent.VK_O}, {smConsCompras, java.awt.event.KeyEvent.VK_R}
+        };
+        for (Object[] t : teclas) {
+            ((javax.swing.JMenuItem) t[0]).setAccelerator(javax.swing.KeyStroke.getKeyStroke((Integer) t[1], cs));
+        }
+        jMenuItem1.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F1, 0));
     }
 
     /** Muestra en la barra inferior la caja en la que vende este equipo. */

@@ -79,6 +79,237 @@ public class frmVentas extends javax.swing.JInternalFrame {
         };
         Timer t = new Timer(100, updateClockAction);
         t.start();
+        configurarAtajos();
+    }
+
+    // ------------------------------------------------------------------ venta rápida con teclado
+
+    /** Campo de código rápido: se escanea o escribe el código y Enter agrega el producto. */
+    private final javax.swing.JTextField txtCodigoRapido = new javax.swing.JTextField(16);
+
+    /** Teclas de la pantalla: {tecla, descripción, texto corto de la barra}. */
+    static final String[][] TECLAS = {
+        {"Enter", "En el código: agrega el producto. Escriba 3*código para agregar 3 unidades;"
+            + " si no hay un código igual, abre la búsqueda con lo escrito", "agregar"},
+        {"F1", "Esta ayuda", "ayuda"},
+        {"F2", "Buscar producto (doble clic o Enter para agregarlo)", "buscar"},
+        {"F3", "Elegir cliente", "cliente"},
+        {"F4", "Cambiar la cantidad del producto seleccionado (o del último agregado)", "cantidad"},
+        {"F5", "Cambiar el precio del producto seleccionado", "precio"},
+        {"F6", "Descuento del producto seleccionado", "descuento"},
+        {"F7", "Cambiar el tipo de documento (Ticket, Factura, Crédito Fiscal)", "documento"},
+        {"+ / -", "En la tabla: suma o resta una unidad al producto seleccionado", "±1"},
+        {"Supr", "En la tabla: quita el producto seleccionado", "quitar"},
+        {"F12", "Cobrar y registrar la venta", "cobrar"},
+        {"Esc", "Vuelve al campo de código", "código"}
+    };
+
+    private void configurarAtajos() {
+        txtCodigoRapido.setName("txtCodigoRapido");
+        txtCodigoRapido.setFont(txtCodigoRapido.getFont().deriveFont(java.awt.Font.BOLD, 16f));
+        txtCodigoRapido.setToolTipText("Código del producto (o lector de código de barras) y Enter. 3*código agrega 3 unidades.");
+        txtCodigoRapido.addActionListener(e -> agregarPorCodigo(txtCodigoRapido.getText()));
+        javax.swing.JLabel lblCodigoRapido = new javax.swing.JLabel("Código:");
+        lblCodigoRapido.setFont(lblCodigoRapido.getFont().deriveFont(java.awt.Font.BOLD, 14f));
+        javax.swing.JLabel ayuda = new javax.swing.JLabel(Atajos.leyenda(TECLAS));
+        ayuda.setName("lblTeclas");
+        javax.swing.JPanel barra = new javax.swing.JPanel(new java.awt.BorderLayout(8, 0));
+        barra.setBorder(javax.swing.BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        barra.add(Ui.fila(lblCodigoRapido, txtCodigoRapido), java.awt.BorderLayout.WEST);
+        barra.add(ayuda, java.awt.BorderLayout.CENTER);
+        java.awt.Container original = getContentPane();
+        javax.swing.JPanel nuevo = new javax.swing.JPanel(new java.awt.BorderLayout());
+        setContentPane(nuevo);
+        nuevo.add(barra, java.awt.BorderLayout.NORTH);
+        nuevo.add(original, java.awt.BorderLayout.CENTER);
+
+        javax.swing.JComponent raiz = getRootPane();
+        Atajos.tecla(raiz, "F1", () -> Atajos.mostrarAyuda(this, getTitle(), TECLAS));
+        Atajos.tecla(raiz, "F2", this::buscarProducto);
+        Atajos.tecla(raiz, "F3", this::elegirCliente);
+        Atajos.tecla(raiz, "F4", () -> { if (seleccionarFilaActual()) cambiarCantidad(); });
+        Atajos.tecla(raiz, "F5", () -> { if (seleccionarFilaActual()) cambiarPrecio(); });
+        Atajos.tecla(raiz, "F6", () -> { if (seleccionarFilaActual()) cambiarDescuento(); });
+        Atajos.tecla(raiz, "F7", () -> cboTipoVenta.setSelectedIndex((cboTipoVenta.getSelectedIndex() + 1) % cboTipoVenta.getItemCount()));
+        Atajos.tecla(raiz, "F12", () -> btnGuardarVenta.doClick());
+        Atajos.tecla(raiz, "ESCAPE", this::enfocarCodigo);
+        Atajos.teclaEn(jTableDetalleVenta, "DELETE", () -> btnQuitarProducto.doClick());
+        Atajos.teclaEn(jTableDetalleVenta, "typed +", () -> sumarUnidad(BigDecimal.ONE));
+        Atajos.teclaEn(jTableDetalleVenta, "ADD", () -> sumarUnidad(BigDecimal.ONE));
+        Atajos.teclaEn(jTableDetalleVenta, "typed -", () -> sumarUnidad(BigDecimal.ONE.negate()));
+        Atajos.teclaEn(jTableDetalleVenta, "SUBTRACT", () -> sumarUnidad(BigDecimal.ONE.negate()));
+        btnBuscarProducto.setToolTipText("Buscar producto (F2)");
+        btnBuscarCliente.setToolTipText("Elegir cliente (F3)");
+        btnCambiarCant.setToolTipText("Cambiar cantidad (F4)");
+        btnSeleccionarPrecio.setToolTipText("Cambiar precio (F5)");
+        btnHacerDescuento.setToolTipText("Descuento (F6)");
+        btnQuitarProducto.setToolTipText("Quitar producto (Supr en la tabla)");
+        btnGuardarVenta.setToolTipText("Cobrar y registrar la venta (F12)");
+        addInternalFrameListener(new javax.swing.event.InternalFrameAdapter() {
+            @Override
+            public void internalFrameActivated(javax.swing.event.InternalFrameEvent e) {
+                enfocarCodigo();
+            }
+        });
+    }
+
+    private void enfocarCodigo() {
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            txtCodigoRapido.requestFocusInWindow();
+            txtCodigoRapido.selectAll();
+        });
+    }
+
+    /** Selecciona la fila marcada o, si no hay ninguna, la última agregada. Falso si la tabla está vacía. */
+    private boolean seleccionarFilaActual() {
+        int n = jTableDetalleVenta.getRowCount();
+        if (n == 0) {
+            JOptionPane.showMessageDialog(this, "Agregue un producto primero", getTitle(), JOptionPane.INFORMATION_MESSAGE);
+            enfocarCodigo();
+            return false;
+        }
+        if (jTableDetalleVenta.getSelectedRow() < 0) {
+            jTableDetalleVenta.setRowSelectionInterval(n - 1, n - 1);
+        }
+        return true;
+    }
+
+    private static final java.util.regex.Pattern CANTIDAD_CODIGO =
+            java.util.regex.Pattern.compile("^(\\d+(?:[.,]\\d+)?)\\s*[*xX]\\s*(.+)$");
+
+    /**
+     * Agrega el producto cuyo código es exactamente el escrito ("3*código" agrega 3). Si no hay
+     * ninguno (o hay varios, en distintas bodegas) abre la búsqueda con lo escrito.
+     */
+    void agregarPorCodigo(String texto) {
+        String t = texto == null ? "" : texto.trim();
+        if (t.isEmpty()) {
+            buscarProducto();
+            return;
+        }
+        BigDecimal cantidad = BigDecimal.ONE;
+        java.util.regex.Matcher m = CANTIDAD_CODIGO.matcher(t);
+        if (m.matches()) {
+            cantidad = new BigDecimal(m.group(1).replace(',', '.'));
+            t = m.group(2).trim();
+            if (cantidad.signum() <= 0) {
+                JOptionPane.showMessageDialog(this, "La cantidad debe ser mayor que cero", getTitle(), JOptionPane.WARNING_MESSAGE);
+                enfocarCodigo();
+                return;
+            }
+        }
+        String codigo = t;
+        List<Inventario> iguales = new controlador.Inventario_controlador().Obtener().stream()
+                .filter(i -> i.isEstado() && i.getCodigoInterno() != null && i.getCodigoInterno().trim().equalsIgnoreCase(codigo))
+                .toList();
+        if (iguales.size() == 1) {
+            agregar(iguales.get(0), cantidad);
+            txtCodigoRapido.setText("");
+        } else {
+            Inventario elegido = elegirProducto(codigo);
+            if (elegido != null) {
+                agregar(elegido, cantidad);
+                txtCodigoRapido.setText("");
+            }
+        }
+        enfocarCodigo();
+    }
+
+    /** F2: búsqueda de productos (con lo escrito en el código, si hay algo). */
+    private void buscarProducto() {
+        Inventario elegido = elegirProducto(txtCodigoRapido.getText());
+        if (elegido != null) {
+            agregar(elegido, BigDecimal.ONE);
+            txtCodigoRapido.setText("");
+        }
+        enfocarCodigo();
+    }
+
+    private Inventario elegirProducto(String texto) {
+        Frame f = JOptionPane.getFrameForComponent(this);
+        frmAgregarProducto frm = new frmAgregarProducto(f, true);
+        frm.buscar(texto);
+        frm.setLocationRelativeTo(null);
+        frm.setVisible(true);
+        Inventario sel = frm.getInv_seleccion();
+        frm.dispose();
+        return sel == null || sel.getId() == 0 ? null : sel;
+    }
+
+    /**
+     * Agrega el producto a la venta. Si ya está en la lista, suma la cantidad a esa fila (así el
+     * lector de códigos puede escanear dos veces el mismo producto). Respeta la existencia.
+     */
+    void agregar(Inventario inv, BigDecimal cantidad) {
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
+        BigDecimal existencia = inv.getStock() == null ? BigDecimal.ZERO : inv.getStock();
+        int fila = -1;
+        for (int i = 0; i < modelo.getRowCount(); i++) {
+            if (((Inventario) modelo.getValueAt(i, 0)).getId() == inv.getId()) {
+                fila = i;
+                break;
+            }
+        }
+        BigDecimal actual = fila < 0 ? BigDecimal.ZERO : new BigDecimal(modelo.getValueAt(fila, 1).toString());
+        BigDecimal nueva = actual.add(cantidad);
+        if (existencia.signum() <= 0) {
+            JOptionPane.showMessageDialog(this, "No hay existencias del producto " + inv + " para vender",
+                    getTitle(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (nueva.compareTo(existencia) > 0) {
+            JOptionPane.showMessageDialog(this, "No hay suficiente existencia de " + inv + ": hay "
+                    + existencia.stripTrailingZeros().toPlainString()
+                    + (fila >= 0 ? " y ya hay " + actual.stripTrailingZeros().toPlainString() + " en la venta" : ""),
+                    getTitle(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (fila < 0) {
+            BigDecimal precio = inv.getPrecio().get(0).getCantidad();
+            Object cant = cantidad.compareTo(BigDecimal.ONE) == 0 ? (Object) 1 : cantidad.stripTrailingZeros().toPlainString();
+            modelo.addRow(new Object[]{inv, cant, 0, precio, precio.multiply(cantidad).setScale(2, RoundingMode.HALF_UP),
+                new JButton("¿Quitar?")});
+            fila = modelo.getRowCount() - 1;
+        } else {
+            modelo.setValueAt(nueva.stripTrailingZeros().toPlainString(), fila, 1);
+            recalcularFila(modelo, fila);
+        }
+        jTableDetalleVenta.setRowSelectionInterval(fila, fila);
+        jTableDetalleVenta.scrollRectToVisible(jTableDetalleVenta.getCellRect(fila, 0, true));
+        mostrarProducto(inv);
+        calcularTotal();
+    }
+
+    /** + y - en la tabla: una unidad más o menos (no baja de 1 ni pasa de la existencia). */
+    private void sumarUnidad(BigDecimal paso) {
+        int fila = jTableDetalleVenta.getSelectedRow();
+        if (fila < 0) {
+            return;
+        }
+        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
+        Inventario inv = (Inventario) modelo.getValueAt(fila, 0);
+        BigDecimal nueva = new BigDecimal(modelo.getValueAt(fila, 1).toString()).add(paso);
+        BigDecimal existencia = inv.getStock() == null ? BigDecimal.ZERO : inv.getStock();
+        if (nueva.signum() <= 0) {
+            return;
+        }
+        if (nueva.compareTo(existencia) > 0) {
+            java.awt.Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        modelo.setValueAt(nueva.stripTrailingZeros().toPlainString(), fila, 1);
+        recalcularFila(modelo, fila);
+        jTableDetalleVenta.setRowSelectionInterval(fila, fila);
+    }
+
+    private void mostrarProducto(Inventario inv) {
+        if (inv.getImagen() == null || inv.getImagen().getId() == 0) {
+            setImagen("");
+        } else {
+            setImagen(inv.getImagen().getUrl());
+        }
+        lblProducto.setText(inv.getArticulo().toString());
+        lblCodigo.setText(inv.getCodigoInterno());
     }
     
 
@@ -176,47 +407,8 @@ public class frmVentas extends javax.swing.JInternalFrame {
     }
 
     private void addDetalle(Inventario inventarioActual) {
-        DefaultTableModel modelo = (DefaultTableModel) jTableDetalleVenta.getModel();
-        if (inventarioActual.getId() != 0) {
-            boolean encontrado = false;
-            for (int i = 0; i < modelo.getRowCount(); i++) {
-                Inventario comparador = (Inventario) (modelo.getValueAt(i, 0));
-                if (comparador.getId() == inventarioActual.getId()) {
-                    encontrado = true;
-                    break;
-                }
-            }
-            if (encontrado) {
-                JOptionPane.showMessageDialog(this, "Ya se agrego este producto", "Sistemas de Compras y Ventas - Compras", JOptionPane.WARNING_MESSAGE);
-            } else {
-                Object[] nuevaFila = {
-                    inventarioActual,
-                    1,
-                    0,
-                    inventarioActual.getPrecio().get(0).getCantidad(),
-                    new BigDecimal("1").multiply(inventarioActual.getPrecio().get(0).getCantidad()),
-                    new JButton("¿Quitar?")
-                };
-                modelo.addRow(nuevaFila);
-                jTableDetalleVenta.setModel(modelo);
-                /*for (int i = 0; i < modelo.getRowCount(); i++) {
-                    BigDecimal cantidad = new BigDecimal(JOptionPane.showInputDialog(this, "Digita la nueva cantidad a vender"));
-                    modelo.setValueAt(cantidad, fila, 1);
-                    BigDecimal importe = new BigDecimal(0);
-                    BigDecimal descuento = new BigDecimal(modelo.getValueAt(fila, 2).toString());
-                    BigDecimal precio = new BigDecimal(modelo.getValueAt(fila, 3).toString());
-                    BigDecimal subtotal = precio.multiply(cantidad);
-                    descuento = descuento.divide(new BigDecimal(100));
-                    importe = importe.add(subtotal);
-                    descuento = descuento.multiply(importe);
-                    importe = importe.subtract(descuento).setScale(2, java.math.RoundingMode.HALF_UP);
-                    modelo.setValueAt(importe, fila, 4);
-                }*/
-                
-                jTableDetalleVenta.setModel(modelo);
-                lblProducto.setText("<Producto>");
-                calcularTotal();
-            }
+        if (inventarioActual != null && inventarioActual.getId() != 0) {
+            agregar(inventarioActual, BigDecimal.ONE);
         }
     }
 
@@ -875,28 +1067,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnBuscarProductoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnBuscarProductoActionPerformed
-        // TODO add your handling code here:
-        Frame f = JOptionPane.getFrameForComponent(this);
-        frmAgregarProducto frm = new frmAgregarProducto(f, true);
-        frm.setLocationRelativeTo(null);
-        frm.setVisible(true);
-        if (frm.isVisible() == false) {
-            if (frm.getInv_seleccion() == null || frm.getInv_seleccion().getId() == 0) {
-                frm.dispose();      // se cerró sin elegir producto
-                return;
-            }
-            if (frm.getInv_seleccion().getStock() != null && frm.getInv_seleccion().getStock().compareTo(BigDecimal.ONE) >= 0) {
-                addDetalle(frm.getInv_seleccion());
-            } else {
-                JOptionPane.showMessageDialog(
-                        this,
-                        "No hay existencias del producto " + frm.getInv_seleccion() + " para vender",
-                        this.getTitle(),
-                        JOptionPane.WARNING_MESSAGE
-                );
-            }
-            frm.dispose();
-        }
+        buscarProducto();
     }//GEN-LAST:event_btnBuscarProductoActionPerformed
 
     private void btnSeleccionarPrecioActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSeleccionarPrecioActionPerformed
@@ -976,6 +1147,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
             consumidorFinal();
             prepararNumero();
             imprimirComprobante(venta);
+            enfocarCodigo();
         }
     }//GEN-LAST:event_btnGuardarVentaActionPerformed
 

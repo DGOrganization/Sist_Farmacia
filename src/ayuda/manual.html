@@ -23,6 +23,7 @@ no están permitidas para su rol: el administrador las habilita en <b>Configurac
 <a href="#reportes">Reportes</a> ·
 <a href="#configuracion">Configuración</a> ·
 <a href="#lotes">Lotes y vencimientos</a> ·
+<a href="#teclas">Teclas rápidas</a> ·
 <a href="#problemas">Problemas frecuentes</a></p>
 
 <a name="inicio"></a>
@@ -48,7 +49,8 @@ que vence antes. Una compra se puede anular desde <i>Consultas &gt; Compras</i> 
 <h3>Ventas</h3>
 <p>Busque los productos, indique la cantidad y cobre. El documento puede ser Ticket, Factura o Crédito Fiscal;
 sin cliente se vende a <i>Consumidor final</i>. El sistema no permite vender más de lo que hay en existencia.
-La caja debe estar abierta.</p>
+La caja debe estar abierta. Lo más rápido es escribir (o escanear) el código en el campo <b>Código</b> y pulsar
+Enter; vea <a href="#teclas">Teclas rápidas</a>.</p>
 <h3>Inventario Inicial</h3>
 <p>Conteo físico: escriba lo que hay en estantería y el sistema registra la diferencia como ajuste.</p>
 <h3>Caja</h3>
@@ -121,8 +123,38 @@ Al vender, descuenta primero del lote que <b>vence antes</b> (primero en vencer,
 vencimiento del producto es la del lote con existencia más próximo a vencer, y las alertas avisan por cada lote.
 Las anulaciones y devoluciones regresan la cantidad al mismo lote del que salió.</p>
 
+<a name="teclas"></a>
+<h2>8. Teclas rápidas</h2>
+<p>En cada pantalla, <b>F1</b> muestra sus teclas. También se puede elegir con <b>doble clic</b> en las búsquedas.</p>
+<table border="1" cellspacing="0">
+<tr><td colspan="2"><b>Ventas</b></td></tr>
+<tr><td>Código + Enter</td><td>Agrega el producto (si ya está, suma 1). <b>3*A0001</b> agrega 3 unidades. Si no hay un código igual, abre la búsqueda con lo escrito.</td></tr>
+<tr><td>F2 / F3</td><td>Buscar producto / elegir cliente</td></tr>
+<tr><td>F4 / F5 / F6</td><td>Cantidad / precio / descuento del producto seleccionado (o del último agregado)</td></tr>
+<tr><td>F7</td><td>Cambiar el documento: Ticket, Factura, Crédito Fiscal</td></tr>
+<tr><td>+ / -</td><td>En la tabla: suma o resta una unidad</td></tr>
+<tr><td>Supr</td><td>En la tabla: quita el producto</td></tr>
+<tr><td>F12</td><td>Cobrar. Escriba lo que entrega el cliente y pulse Enter (o F12); Esc cancela el cobro</td></tr>
+<tr><td>Esc</td><td>Vuelve al campo Código</td></tr>
+<tr><td colspan="2"><b>Búsquedas de producto, cliente y proveedor</b></td></tr>
+<tr><td>Enter o doble clic</td><td>Elige la fila; Enter en el campo de búsqueda elige la primera</td></tr>
+<tr><td>Flechas, Re Pág, Av Pág</td><td>Mueven la fila sin dejar de escribir</td></tr>
+<tr><td>Esc</td><td>Cierra sin elegir</td></tr>
+<tr><td>F2 / F3</td><td>(Producto) Nuevo artículo / editar artículo</td></tr>
+<tr><td colspan="2"><b>Compras</b></td></tr>
+<tr><td>F2 / F3</td><td>Agregar producto / elegir proveedor</td></tr>
+<tr><td>F4 / Supr</td><td>Editar la línea / quitarla</td></tr>
+<tr><td>F12</td><td>Guardar la compra</td></tr>
+<tr><td colspan="2"><b>Menú</b></td></tr>
+<tr><td>Ctrl+Mayús+V, C, K</td><td>Ventas, Compras, Caja</td></tr>
+<tr><td>Ctrl+Mayús+D, R</td><td>Consultas de ventas y de compras</td></tr>
+<tr><td>Ctrl+Mayús+A, L, M</td><td>Artículos, Clientes, Movimientos</td></tr>
+<tr><td>Ctrl+Mayús+E, O</td><td>Alertas de inventario, Lotes y vencimientos</td></tr>
+<tr><td>F1</td><td>Este manual</td></tr>
+</table>
+
 <a name="problemas"></a>
-<h2>8. Problemas frecuentes</h2>
+<h2>9. Problemas frecuentes</h2>
 <p class="nota"><b>Una opción nueva del menú aparece desactivada:</b> la base de datos no tiene todavía los permisos de
 esa opción. Use <b>Ayuda &gt; Actualizaciones</b> (o Configuración &gt; Base de Datos &gt; Actualizar) y vuelva a
 iniciar sesión.</p>

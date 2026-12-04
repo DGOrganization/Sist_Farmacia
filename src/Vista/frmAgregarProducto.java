@@ -53,10 +53,52 @@ public class frmAgregarProducto extends javax.swing.JDialog {
         jbgrExistencia.add(jrbTodos);
         cboCategorias.addItem(new Categoria(0, "Todas", true));
         new Categoria_controlador().Obtener().stream().forEach(cboCategorias::addItem);
+        configurarAtajos();
+    }
+
+    /**
+     * Para elegir rápido: escribir el nombre o el código y Enter; flechas para moverse sin salir
+     * de la búsqueda; doble clic o Enter sobre la fila; Esc cierra sin elegir.
+     */
+    private void configurarAtajos() {
+        jtInventario.setName("jtInventario");
+        txtBusqueda.setName("txtBusqueda");
+        Atajos.dobleClic(jtInventario, this::SeleccionarInventario);
+        Atajos.enterEnTabla(jtInventario, this::SeleccionarInventario);
+        Atajos.flechasEnBusqueda(txtBusqueda, jtInventario);
+        Atajos.escapeCierra(this, () -> {
+            inv_seleccion = new Inventario();
+            setVisible(false);
+        });
+        Atajos.tecla(getRootPane(), "F2", () -> btnNuevo.doClick());
+        Atajos.tecla(getRootPane(), "F3", () -> btnEditar.doClick());
+        txtBusqueda.setToolTipText("Nombre, categoría o código. Flechas: moverse · Enter o doble clic: elegir · Esc: cerrar");
+        jtInventario.setToolTipText("Doble clic o Enter para elegir el producto");
+        setTitle((getTitle() == null || getTitle().isBlank() ? "Buscar producto" : getTitle())
+                + "  —  Enter o doble clic: elegir · Esc: cerrar · F2: nuevo · F3: editar");
+    }
+
+    /** Texto con el que se abre la búsqueda (por ejemplo lo escrito en el código rápido de Ventas). */
+    public void buscar(String texto) {
+        txtBusqueda.setText(texto == null ? "" : texto.trim());
+    }
+
+    /** Enter en la búsqueda: si nada está seleccionado, elige la primera fila encontrada. */
+    private void seleccionarDesdeBusqueda() {
+        if (jtInventario.getSelectedRow() < 0 && jtInventario.getRowCount() > 0
+                && jtInventario.getValueAt(0, 0) instanceof Inventario) {
+            jtInventario.setRowSelectionInterval(0, 0);
+        }
+        SeleccionarInventario();
+    }
+
+    private boolean coincide(Inventario datos, String texto) {
+        return datos.toString().toUpperCase().contains(texto)
+                || (datos.getCodigoInterno() != null && datos.getCodigoInterno().toUpperCase().contains(texto));
     }
 
     private void cargarDatos(List<Inventario> lista) {
-        String[] columnas = {"Producto", "Descripcion", "Existencia", "Precio", "Bodega"};
+        String[] columnas = {"Producto", "Descripcion", "Existencia", "Precio", "Bodega", "Código"};
         Validaciones.reiniciarJTable(jtInventario);
         DefaultTableModel modelo = new DefaultTableModelImpl();
         modelo.setColumnIdentifiers(columnas);
@@ -66,7 +108,8 @@ public class frmAgregarProducto extends javax.swing.JDialog {
                 datos.getArticulo().getDescripcion(),
                 datos.getStock(),
                 datos.getPrecio().get(0).getCantidad(),
-                datos.getBodega()
+                datos.getBodega(),
+                datos.getCodigoInterno()
             };
             if (datos.isEstado() && datos.getId() != inv_seleccion.getId()) {
                 //if(datos.getStock().compareTo(BigDecimal.ZERO) > 0){                    
@@ -84,26 +127,27 @@ public class frmAgregarProducto extends javax.swing.JDialog {
 
     private void buscarTXT() {
         Categoria cat = ((Categoria) cboCategorias.getSelectedItem());
+        String texto = txtBusqueda.getText().trim().toUpperCase();
         List<Inventario> encontrado = inventarioList.stream().filter(
                 datos -> {
                     if (jrbExistencia1.isSelected() == true && jrbExistencia2.isSelected() == false) {
-                        return datos.toString().toUpperCase().contains(txtBusqueda.getText().toUpperCase())
+                        return coincide(datos, texto)
                         && datos.getStock().compareTo(new BigDecimal(datos.getStockMin())) > 0;
                     } else if (jrbExistencia1.isSelected() == false && jrbExistencia2.isSelected() == true) {
-                        return datos.toString().toUpperCase().contains(txtBusqueda.getText().toUpperCase())
+                        return coincide(datos, texto)
                         && datos.getStock().compareTo(new BigDecimal(datos.getStockMin())) <= 0;
                     } else {
-                        return datos.toString().toUpperCase().contains(txtBusqueda.getText().toUpperCase());
+                        return coincide(datos, texto);
                     }
                 }
         ).collect(Collectors.toList());
         encontrado = encontrado.stream().filter(
                 datos -> {
                     if (cat.getId() > 0) {
-                        return datos.toString().toUpperCase().contains(txtBusqueda.getText().toUpperCase())
+                        return coincide(datos, texto)
                         && datos.getCategoria().getId() == cat.getId();
                     } else {
-                        return datos.toString().toUpperCase().contains(txtBusqueda.getText().toUpperCase());
+                        return coincide(datos, texto);
                     }
                 }
         ).collect(Collectors.toList());
@@ -410,22 +454,25 @@ public class frmAgregarProducto extends javax.swing.JDialog {
     }//GEN-LAST:event_btnSeleccionarActionPerformed
 
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
-        // TODO add your handling code here:
         cargarDatos(inventarioList);
+        if (!txtBusqueda.getText().isBlank()) {
+            buscarTXT();
+        }
+        if (jtInventario.getRowCount() > 0 && jtInventario.getSelectedRow() < 0) {
+            jtInventario.setRowSelectionInterval(0, 0);
+        }
+        txtBusqueda.requestFocusInWindow();
+        txtBusqueda.selectAll();
     }//GEN-LAST:event_formWindowOpened
 
     private void txtBusquedaKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtBusquedaKeyPressed
-        // TODO add your handling code here:
         if (evt.getKeyCode() == KeyEvent.VK_ENTER) {
-            SeleccionarInventario();
+            seleccionarDesdeBusqueda();
         }
     }//GEN-LAST:event_txtBusquedaKeyPressed
 
     private void jtInventarioKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_jtInventarioKeyPressed
-        // TODO add your handling code here:
-        if (evt.getKeyCode() == KeyEvent.VK_ENTER) {
-            SeleccionarInventario();
-        }
+        // Enter en la tabla lo atiende Atajos.enterEnTabla (elige la fila sin bajar a la siguiente).
     }//GEN-LAST:event_jtInventarioKeyPressed
 
     private void cboCategoriasItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboCategoriasItemStateChanged

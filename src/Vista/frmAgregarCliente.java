@@ -41,6 +41,31 @@ public class frmAgregarCliente extends javax.swing.JDialog {
         changeText();
         this.setTitle(new Gestionar().Leer("Empresa", "nombre"));
         cli_seleccion = new Cliente();
+        // Teclado: escribir y Enter elige el primero; flechas para moverse; doble clic; Esc cierra.
+        jtClientes.setName("jtClientes");
+        txtBusqueda.setName("txtBusqueda");
+        Atajos.dobleClic(jtClientes, this::SeleccionarCliente);
+        Atajos.enterEnTabla(jtClientes, this::SeleccionarCliente);
+        Atajos.flechasEnBusqueda(txtBusqueda, jtClientes);
+        Atajos.escapeCierra(this, () -> {
+            cli_seleccion = new Cliente();
+            setVisible(false);
+        });
+        setTitle(getTitle() + "  —  Enter o doble clic: elegir · Esc: cerrar");
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowOpened(java.awt.event.WindowEvent e) {
+                txtBusqueda.requestFocusInWindow();
+            }
+        });
+    }
+
+    /** Enter en la búsqueda: si nada está seleccionado, elige la primera fila. */
+    private void seleccionarDesdeBusqueda() {
+        if (jtClientes.getSelectedRow() < 0 && jtClientes.getRowCount() > 0) {
+            jtClientes.setRowSelectionInterval(0, 0);
+        }
+        SeleccionarCliente();
     }
     
     private void cargarDatos(List<Cliente> lista){
@@ -309,7 +334,7 @@ public class frmAgregarCliente extends javax.swing.JDialog {
         int fila = jtClientes.getSelectedRow();
         if (fila > -1) {
             int columna = jtClientes.getSelectedColumn();
-            if (jtClientes.getValueAt(fila, columna) instanceof JButton) {
+            if (columna >= 0 && jtClientes.getValueAt(fila, columna) instanceof JButton) {
                 int respuesta = JOptionPane.showConfirmDialog(this, "¿Estas seguro de eliminar estos datos?", new Gestionar().Leer("Empresa", "nombre"),
                         JOptionPane.YES_NO_OPTION);
                 if (respuesta == JOptionPane.YES_OPTION) {
@@ -337,16 +362,12 @@ public class frmAgregarCliente extends javax.swing.JDialog {
     }//GEN-LAST:event_btnSeleccionarActionPerformed
 
     private void jtClientesKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_jtClientesKeyPressed
-        // TODO add your handling code here:
-        if(evt.getKeyCode() == KeyEvent.VK_ENTER){
-            SeleccionarCliente();
-        }
+        // Enter en la tabla lo atiende Atajos.enterEnTabla.
     }//GEN-LAST:event_jtClientesKeyPressed
 
     private void txtBusquedaKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtBusquedaKeyPressed
-        // TODO add your handling code here:
         if(evt.getKeyCode() == KeyEvent.VK_ENTER){
-            SeleccionarCliente();
+            seleccionarDesdeBusqueda();
         }
     }//GEN-LAST:event_txtBusquedaKeyPressed
 

@@ -168,6 +168,35 @@ ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al ven
   tributarios deben imprimirse en los formularios autorizados por el Ministerio de Hacienda o emitirse como documento
   tributario electrónico (DTE); el formato puede ajustarse al talonario de la farmacia.
 
+## Atajos de teclado
+Para vender y comprar sin soltar el teclado (también sirve con lector de código de barras):
+
+| Pantalla | Tecla | Qué hace |
+|---|---|---|
+| Ventas | campo **Código** + Enter | Agrega el producto con ese código; si ya está en la venta suma 1. `3*A0001` agrega 3 unidades. Si no hay un código igual, abre la búsqueda con lo escrito |
+| Ventas | F1 | Lista de teclas de la pantalla |
+| Ventas | F2 / F3 | Buscar producto / elegir cliente |
+| Ventas | F4 / F5 / F6 | Cantidad / precio / descuento del producto seleccionado (o del último agregado) |
+| Ventas | F7 | Cambia el documento: Ticket, Factura, Crédito Fiscal |
+| Ventas | + / − | En la tabla, suma o resta una unidad |
+| Ventas | Supr | En la tabla, quita el producto |
+| Ventas | F12 | Cobrar. En el cobro se escribe lo que entrega el cliente y **Enter** (o F12) registra; **Esc** cancela |
+| Ventas | Esc | Vuelve al campo Código |
+| Búsquedas de producto, cliente y proveedor | Enter o **doble clic** | Elige la fila (Enter en el campo de búsqueda elige la primera) |
+| Búsquedas | ↑ ↓ / Re Pág / Av Pág | Mueven la fila seleccionada sin dejar de escribir |
+| Búsquedas | Esc | Cierra sin elegir |
+| Búsqueda de producto | F2 / F3 | Nuevo artículo / editar artículo |
+| Compras | F1 / F2 / F3 | Teclas / agregar producto / elegir proveedor |
+| Compras | F4 / Supr / F12 | Editar la línea / quitarla (pide confirmación) / guardar la compra |
+| Menú | Ctrl+Mayús+V, C, K | Ventas, Compras, Caja |
+| Menú | Ctrl+Mayús+D, R | Consultas de ventas y de compras |
+| Menú | Ctrl+Mayús+A, L, M | Artículos, Clientes, Movimientos (kárdex) |
+| Menú | Ctrl+Mayús+E, O | Alertas de inventario, Lotes y vencimientos |
+| Menú | F1 | Manual de usuario |
+
+En la búsqueda de producto se encuentra por nombre o por código. Si un producto ya está en la compra, elegirlo de nuevo
+abre su línea para corregirla en lugar de repetirlo.
+
 ## Roles y empresa
 - **Configuración > Roles**: cada pestaña (Operaciones, Consultas, Procesos, Reportes, Configuración) lista sus opciones
   con ✔ o ✘. Al elegir una, la casilla *Acceso* muestra y cambia su permiso; doble clic lo alterna y *Marcar Todos*
