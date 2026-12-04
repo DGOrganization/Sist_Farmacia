@@ -97,6 +97,8 @@ public class frmPagoVenta extends javax.swing.JDialog {
             configurar(b, null, monto, true);
             b.setEnabled(monto.compareTo(total) >= 0);
         }
+        // Los botones ya tienen su texto (dos líneas): se ajusta el tamaño para que no tapen "Registrar".
+        pack();
     }
 
     private void configurar(javax.swing.JButton b, String texto, BigDecimal monto, boolean visible) {

@@ -1002,7 +1002,7 @@ public class frmNuevoProducto extends javax.swing.JDialog {
     final JTextField txtCodigoInterno = new JTextField(12);
     final JTextField txtCodigoBarras = new JTextField(18);
     final JTextField txtPrincipioActivo = new JTextField(28);
-    final javax.swing.JCheckBox chkReceta = new javax.swing.JCheckBox("Se vende con receta médica (la venta pide los datos de la receta)");
+    final javax.swing.JCheckBox chkReceta = new javax.swing.JCheckBox("Requiere receta médica");
     private boolean guardado;
 
     /** true si se guardó el producto (nuevo o editado). */
@@ -1027,6 +1027,7 @@ public class frmNuevoProducto extends javax.swing.JDialog {
         txtCodigoInterno.setToolTipText("Vacío: se asigna solo (inicial del nombre y un número)");
         txtCodigoBarras.setToolTipText("Escanee el código del empaque con el lector (o escríbalo)");
         txtPrincipioActivo.setToolTipText("Sustancia del medicamento, por ejemplo Ibuprofeno: sirve para ofrecer sustitutos");
+        chkReceta.setToolTipText("Al vender este producto se piden el médico, el paciente y los datos de la receta");
         // El lector de códigos termina con Enter: no debe cerrar ni guardar la ventana.
         txtCodigoBarras.addActionListener(e -> txtPrincipioActivo.requestFocusInWindow());
         javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridBagLayout());
@@ -1041,17 +1042,22 @@ public class frmNuevoProducto extends javax.swing.JDialog {
         for (int i = 0; i < filas.length; i++) {
             c.gridy = i;
             c.gridx = 0;
+            c.weightx = 0;
+            c.fill = java.awt.GridBagConstraints.NONE;
             p.add(new javax.swing.JLabel((String) filas[i][0]), c);
             c.gridx = 1;
-            p.add((java.awt.Component) filas[i][1], c);
-            c.gridx = 2;
-            javax.swing.JLabel ayuda = new javax.swing.JLabel((String) filas[i][2]);
-            ayuda.setForeground(java.awt.Color.GRAY);
-            p.add(ayuda, c);
+            c.weightx = 1;
+            c.fill = java.awt.GridBagConstraints.HORIZONTAL;
+            javax.swing.JTextField campo = (javax.swing.JTextField) filas[i][1];
+            campo.setColumns(22);
+            // Texto de ayuda dentro del campo vacío (FlatLaf).
+            campo.putClientProperty("JTextField.placeholderText", filas[i][2]);
+            p.add(campo, c);
         }
         c.gridy = filas.length;
         c.gridx = 1;
-        c.gridwidth = 2;
+        c.weightx = 1;
+        c.fill = java.awt.GridBagConstraints.NONE;
         p.add(chkReceta, c);
         c.gridy++;
         c.weighty = 1;
