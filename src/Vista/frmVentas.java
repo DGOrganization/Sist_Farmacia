@@ -44,6 +44,7 @@ public class frmVentas extends javax.swing.JInternalFrame {
      */
     public frmVentas() {
         initComponents();
+        jLabel4.setText("REGISTRO DE VENTAS");
         jTableDetalleVenta.setDefaultRenderer(Object.class, new RenderizadorBoton());
         jTableDetalleVenta.setRowHeight(25);
         Object[] columnas = {"Producto", "Cantidad", "Descuento (%)", "Precio ($)", "Importe", "¿Quitar?"};

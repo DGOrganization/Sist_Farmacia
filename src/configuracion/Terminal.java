@@ -111,4 +111,46 @@ public final class Terminal {
     public static void setUltimoRespaldoAutomatico(String texto) {
         guardar("respaldo.ultimo", texto);
     }
+
+    // ---- Apariencia de este equipo (Inicio > Apariencia). Las variables de entorno mandan. ----
+
+    private static String entorno(String variable) {
+        String v = System.getenv(variable);
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    /** "claro" u "oscuro": FARMACIA_TEMA, luego este equipo, luego sistfarmacia.properties. */
+    public static String getTema() {
+        String v = entorno("FARMACIA_TEMA");
+        return v != null ? v : leer("apariencia.tema", ConfigConexion.tema());
+    }
+
+    public static void setTema(String tema) {
+        guardar("apariencia.tema", tema);
+    }
+
+    /** MINIMALISTAS, CLASICOS o NINGUNO (variable FARMACIA_ICONOS o este equipo). */
+    public static String getIconos() {
+        String v = entorno("FARMACIA_ICONOS");
+        return v != null ? v : leer("apariencia.iconos", "MINIMALISTAS");
+    }
+
+    public static void setIconos(String modo) {
+        guardar("apariencia.iconos", modo);
+    }
+
+    /** Tamaño del texto en por ciento: 100 (normal), 115 (grande) o 130 (muy grande). */
+    public static int getTamanoTexto() {
+        String v = entorno("FARMACIA_TEXTO");
+        try {
+            int n = Integer.parseInt(v != null ? v : leer("apariencia.texto", "100"));
+            return Math.max(80, Math.min(160, n));
+        } catch (NumberFormatException ex) {
+            return 100;
+        }
+    }
+
+    public static void setTamanoTexto(int porciento) {
+        guardar("apariencia.texto", String.valueOf(porciento));
+    }
 }

@@ -176,6 +176,7 @@ public class Sesion extends javax.swing.JFrame {
     public static void main(String args[]) {
         /* Apariencia moderna (FlatLaf, claro/oscuro); antes Nimbus. */
         configuracion.Apariencia.aplicar();
+        Estilo.instalar();
 
         /* Create and display the form */
         java.awt.EventQueue.invokeLater(() -> {

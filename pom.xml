@@ -59,6 +59,12 @@
             <artifactId>flatlaf</artifactId>
             <version>3.8</version>
         </dependency>
+        <!-- Íconos SVG de línea que toman el color del tema y transición animada al cambiar de tema. -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-extras</artifactId>
+            <version>3.8</version>
+        </dependency>
         <!-- Exportar e importar Excel (.xlsx). Más liviana que Apache POI (unos 2 MB menos). -->
         <dependency>
             <groupId>org.dhatim</groupId>

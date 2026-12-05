@@ -31,6 +31,7 @@ public class frmConsultarVentas extends javax.swing.JInternalFrame {
      */
     public frmConsultarVentas() {
         initComponents();
+        setTitle("Consulta de ventas");
         controlador = new Venta_controlador();
         ventaList = new ArrayList<>();
         ventaList = controlador.Obtener();

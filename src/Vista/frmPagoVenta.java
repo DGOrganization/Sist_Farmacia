@@ -125,10 +125,10 @@ public class frmPagoVenta extends javax.swing.JDialog {
         }
         lblCambio.setText(cambio.toString());
         if(cambio.compareTo(BigDecimal.ZERO) < 0){
-            lblCambio.setForeground(Color.red);
+            lblCambio.setForeground(Estilo.peligro());
             btnAceptar.setEnabled(false);
         } else {
-            lblCambio.setForeground(Color.green);
+            lblCambio.setForeground(Estilo.exito());
             lblLetrasC.setText(new Validaciones().Convertir(lblCambio.getText(), true));
             ventaActual.setCambio(cambio);
             btnAceptar.setEnabled(true);

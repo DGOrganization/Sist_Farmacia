@@ -40,6 +40,7 @@ public class frmMenu extends javax.swing.JFrame {
         setTitle(new configuracion.Gestionar().Leer("Empresa","nombre"));
         agregarOpciones2026();
         validar.iniciarSesion(usuarioActual, jmbPrincipal.getSubElements());
+        pulirMenu();
         mostrarAvisoAlertas();
         ActionListener updateClockAction = (ActionEvent e) -> {
             Locale local = Locale.of("es", "SV");
@@ -967,6 +968,7 @@ public class frmMenu extends javax.swing.JFrame {
     final javax.swing.JMenuItem miResumen = new javax.swing.JMenuItem("Resumen del Día");
     final javax.swing.JMenuItem miPedido = new javax.swing.JMenuItem("Pedido Sugerido");
     final javax.swing.JMenuItem miRecetas = new javax.swing.JMenuItem("Recetas");
+    final javax.swing.JMenuItem miApariencia = new javax.swing.JMenuItem("Apariencia...");
     final javax.swing.JButton btnAlertas = new javax.swing.JButton();
     final javax.swing.JButton btnBaseDatos = new javax.swing.JButton();
     final javax.swing.JLabel lblCaja = new javax.swing.JLabel();
@@ -1069,6 +1071,43 @@ public class frmMenu extends javax.swing.JFrame {
         tblSesion.add(new javax.swing.JToolBar.Separator());
         tblSesion.add(lblCaja);
         teclasDelMenu();
+    }
+
+    /**
+     * Íconos de línea para todas las opciones del menú (se ven en el modo «Minimalistas»), tildes en los
+     * textos y la opción Inicio > Apariencia. Va después de los permisos porque estos se buscan por el
+     * texto original de cada opción.
+     */
+    private void pulirMenu() {
+        Object[][] iconos = {
+            {jMenuInicio, "inicio"}, {jMenuCambiarUsu, "usuario"}, {jMenuCaja, "caja"}, {jMenuSalir, "salir"},
+            {menuOperaciones, "operation"}, {smClientes, "client"}, {smProveedores, "provider"}, {miProducto, "inventario"},
+            {smCompras, "compras"}, {smVentas, "venta"}, {smInventario, "inv_inicial"}, {smCorteCaja, "caja"},
+            {menuConsultas, "consultas"}, {smConsCompras, "compras"}, {smConsVentas, "venta"}, {jMenuAjusteInv, "inv_ajuste"},
+            {jMenuConsCaja, "caja"}, {jMenuMovimiento, "historial"}, {miAlertas, "alerta"}, {miLotes, "lote"},
+            {miResumen, "status"}, {menuProcesos, "procesos"}, {smProcPrecios, "price"}, {smProcExportar, "excel"},
+            {jMenuImportar, "import_data"}, {jMenuCategorias, "cantidad"}, {miTraslados, "traslado"}, {miPedido, "pedido"},
+            {menuReportes, "report"}, {smReportCompras, "compras"}, {smReportVentas, "venta"}, {jMenuMovimientos, "historial"},
+            {smReporCortes, "caja"}, {smReportBodegas, "bodega"}, {smReportPrecios, "price"}, {smReportClientes, "client"},
+            {jMenuProveedores, "provider"}, {miRecetas, "receta"}, {menuSistema, "config"}, {smAdministrar, "rol"},
+            {smAdmUsuarios, "usuario"}, {smAdRoles, "rol"}, {smEmpresa, "empresa"}, {smImpresora, "print"},
+            {smUnidades, "numberp"}, {jMenuAdCategorias, "cantidad"}, {miBodegas, "bodega"}, {miRespaldo, "respaldo"},
+            {miBaseDatos, "basedatos"}, {jMenuAyuda, "ayuda"}, {jMenuItem1, "manual"}, {jMenuItem2, "refresh"},
+            {jMenuItem3, "info"}, {miApariencia, "apariencia"}};
+        for (Object[] par : iconos) {
+            ((javax.swing.JComponent) par[0]).putClientProperty(Estilo.ICONO_LINEA, par[1]);
+        }
+        // Solo cambia lo que se ve; los permisos ya se aplicaron con el texto original.
+        miProducto.setText("Artículos");
+        menuSistema.setText("Configuración");
+        smProcPrecios.setText("Actualización de Precios");
+        jMenuCategorias.setText("Ajustar Categorías");
+        jMenuAdCategorias.setText("Categorías");
+        jMenuInicio.add(miApariencia, jMenuInicio.getPopupMenu().getComponentIndex(jSeparator11));
+        miApariencia.setName("miApariencia");
+        miApariencia.setToolTipText("Tema claro u oscuro, íconos y tamaño del texto de este equipo");
+        miApariencia.addActionListener(e -> frmApariencia.mostrar(this));
+        Estilo.ahora(jmbPrincipal); // la ventana ya se armó (pack) antes de nombrar los íconos
     }
 
     /** Consultas > Resumen del Día (reutiliza la que ya esté abierta). */

@@ -77,7 +77,7 @@ public class frmAjustarInvent extends javax.swing.JDialog {
         }
         BigDecimal nueva = inv.getStock().add(c);
         jLabel6.setText(nueva.toPlainString());
-        jLabel6.setForeground(nueva.signum() < 0 ? java.awt.Color.RED : new java.awt.Color(0, 102, 0));
+        jLabel6.setForeground(nueva.signum() < 0 ? Estilo.peligro() : Estilo.exito());
     }
 
     /**

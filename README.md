@@ -93,6 +93,40 @@ El archivo está en `.gitignore`: las credenciales no se suben al repositorio.
 *Configuración > Configurar Impresora*: la caja en la que vende (`caja`, 1 por defecto), la impresora de tickets
 (`impresora.tickets`), la de facturas y crédito fiscal (`impresora.documentos`; vacío = predeterminada de Windows), el
 ancho del papel del ticket (`ticket.ancho`: 58 u 80) y si se imprime solo al vender (`imprimir.automatico`).
+*Inicio > Apariencia* guarda ahí mismo el tema (`apariencia.tema`), los íconos (`apariencia.iconos`:
+`MINIMALISTAS`, `CLASICOS` o `NINGUNO`) y el tamaño del texto (`apariencia.texto`: 100, 115 o 130). Las variables
+`FARMACIA_TEMA`, `FARMACIA_ICONOS` y `FARMACIA_TEXTO` tienen prioridad.
+
+## Apariencia
+*Inicio > Apariencia* (todos los usuarios, sin permiso especial) cambia el aspecto de **este equipo**. Cada opción se
+ve al instante en todas las pantallas abiertas; *Aceptar* la guarda y *Cancelar* deja todo como estaba.
+
+| Opción | Valores |
+|---|---|
+| Tema | **Claro** (locales iluminados) u **Oscuro** (descansa la vista en turnos largos) |
+| Íconos | **Minimalistas**: íconos de línea de un solo color que siguen al tema · **Clásicos**: los íconos de colores de siempre · **Sin íconos**: solo texto en botones y menús (los botones que no tienen texto conservan su ícono) |
+| Tamaño del texto | Normal, Grande (115 %) o Muy grande (130 %) |
+
+*Restablecer* vuelve a claro, minimalistas y texto normal.
+
+Además, sin tocar los formularios de NetBeans, todas las pantallas comparten un mismo estilo (`Vista/Estilo.java`):
+- **Una sola tipografía**: Tahoma, Segoe UI, Trebuchet y Lucida pasan a la fuente del sistema, con el tamaño
+  original del formulario (el texto sigue cabiendo en su lugar).
+- **Colores por función**: las barras grises o verdes de botones pasan a una banda neutra con una línea fina; los
+  encabezados azules usan el color de acento (verde azulado) con texto blanco; los textos rojos, verdes o azules usan
+  los colores de peligro, éxito o acento del tema, legibles en claro y en oscuro.
+- **Botón principal destacado**: Guardar, Aceptar, Entrar y Seleccionar van rellenos con el acento; el ícono de
+  Borrar/Quitar va en rojo.
+- **Tablas más legibles**: filas más altas, sin líneas verticales, filas alternas suaves y selección con el acento
+  (antes un gris oscuro con texto negro en Ventas).
+- **Menú** con un ícono de línea en cada opción, tildes corregidas (*Artículos*, *Configuración*, *Categorías*…) y
+  barras de desplazamiento delgadas.
+- Correcciones: «REGISTRRO DE VENTAS» → «REGISTRO DE VENTAS», y títulos que faltaban en *Consulta de ventas* y
+  *Datos de la empresa*.
+
+Los íconos de línea están en `src/Iconos/linea/*.svg` (24 × 24, trazo de 1.75, un solo color que el programa
+reemplaza por el del tema). Para que un botón nuevo use uno, basta con darle su ícono clásico de `/Iconos/`
+(`edit32.png` → `linea/edit.svg`) o la propiedad `Estilo.ICONO_LINEA`.
 
 ## Caja
 - **Operaciones > Caja** abre el turno con el efectivo inicial; si la caja ya está abierta, va directo al corte.
@@ -398,7 +432,8 @@ abre su línea para corregirla en lugar de repetirlo.
 
 ### Experiencia de uso
 - **Apariencia moderna** con FlatLaf (tema claro u oscuro) en lugar de Nimbus, con escalado correcto en pantallas
-  de alta densidad, sin modificar los formularios.
+  de alta densidad, sin modificar los formularios; estilo común, íconos minimalistas y opción de quitarlos (ver
+  *Apariencia*).
 - **Mensaje de conexión útil**: si la base de datos no responde, indica la URL y la causa y ofrece abrir el asistente
   de base de datos para corregir la conexión o instalar la base.
 - **Pool de conexiones acotado**: máximo de conexiones, validación antes de usar y espera máxima de 10 s

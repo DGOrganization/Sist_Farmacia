@@ -27,9 +27,9 @@ public class RenderizadoColor extends DefaultTableCellRenderer {
             //c.setBackground(valid ? Color.green : Color.red);
             if (inv.getStock().compareTo(BigDecimal.ZERO) == 0 || inv.getStock().compareTo(new BigDecimal(inv.getStockMin())) <= 0) {
                 //System.out.println("Se cambiara de color a " + inv.toString());
-                c.setForeground(Color.RED);
+                c.setForeground(isSelected ? table.getSelectionForeground() : Estilo.peligro());
             } else {
-                c.setForeground(Color.BLACK);
+                c.setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
             }
         }
         return c;

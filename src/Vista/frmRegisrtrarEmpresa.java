@@ -16,6 +16,7 @@ public class frmRegisrtrarEmpresa extends javax.swing.JInternalFrame {
      */
     public frmRegisrtrarEmpresa() {
         initComponents();
+        setTitle("Datos de la empresa");
     }
 
     /**
