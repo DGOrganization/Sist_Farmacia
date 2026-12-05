@@ -33,6 +33,14 @@ public class frmNuevoNivel extends javax.swing.JDialog {
         setTitle(new Gestionar().Leer("Empresa", "nombre"));
         this.setLocationRelativeTo(null);
         controlador = new Nivel_controlador();
+        jButton2.setName("btnCancelar");
+        btnGuardar.setName("btnGuardar");
+        txtNombre.setName("txtNombre");
+        // Cancelar no tenía acción: ahora cierra el diálogo sin guardar.
+        jButton2.addActionListener(e -> dispose());
+        getRootPane().setDefaultButton(btnGuardar);
+        javax.swing.KeyStroke esc = javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0);
+        getRootPane().registerKeyboardAction(e -> dispose(), esc, javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
     /**
@@ -162,6 +170,8 @@ public class frmNuevoNivel extends javax.swing.JDialog {
                             "El registro ha sido ingresado exitosamente",
                             new Gestionar().Leer("Empresa", "nombre"),
                             JOptionPane.INFORMATION_MESSAGE);
+                    // Antes el diálogo quedaba abierto y otro clic en Guardar duplicaba el rol.
+                    this.setVisible(false);
                 }
             } else {
                 int respuesta = JOptionPane.showConfirmDialog(this, "¿Estas seguro de editar estos datos?", new Gestionar().Leer("Empresa", "nombre"),

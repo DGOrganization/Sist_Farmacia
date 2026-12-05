@@ -295,12 +295,32 @@ public final class Estilo {
     private static void alMostrar(Component c) {
         if (c instanceof Window w) {
             arbol(w, false);
+            crecerSiHaceFalta(w);
         } else if (c instanceof JComponent j && j.getClientProperty(HECHO) == null
                 && !(c.getParent() instanceof CellRendererPane)) {
             arbol(j, false);
             if (c.getParent() != null && !(c instanceof JInternalFrame)) {
                 c.getParent().revalidate();
             }
+        }
+    }
+
+    /**
+     * Los diálogos de NetBeans se dimensionan con pack() antes de recibir el estilo; si este agranda
+     * botones o textos, el contenido quedaba recortado. Solo se agranda, nunca se reduce.
+     */
+    private static void crecerSiHaceFalta(Window w) {
+        if (!(w instanceof javax.swing.JDialog) || (w instanceof javax.swing.JDialog d && d.getRootPane() == null)) {
+            return;
+        }
+        java.awt.Dimension pref = w.getPreferredSize();
+        if (pref.width > w.getWidth() || pref.height > w.getHeight()) {
+            java.awt.Rectangle b = w.getBounds();
+            w.setSize(Math.max(pref.width, b.width), Math.max(pref.height, b.height));
+            if (w.getOwner() != null && w.isShowing()) {
+                w.setLocation(b.x + (b.width - w.getWidth()) / 2, b.y + (b.height - w.getHeight()) / 2);
+            }
+            w.validate();
         }
     }
 
