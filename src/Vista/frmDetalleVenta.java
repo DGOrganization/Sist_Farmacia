@@ -23,6 +23,48 @@ public class frmDetalleVenta extends javax.swing.JDialog {
     public frmDetalleVenta(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        // «Imprimir» no tenía ninguna acción y el diálogo no ofrecía cómo salir.
+        jButton1.setName("btnImprimir");
+        jButton1.addActionListener(e -> imprimir());
+        javax.swing.JButton cerrar = new javax.swing.JButton("Cerrar");
+        cerrar.setName("btnCerrar");
+        cerrar.setToolTipText("Cerrar (Esc)");
+        cerrar.addActionListener(e -> dispose());
+        javax.swing.JPanel pie = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 12, 8));
+        pie.add(cerrar);
+        java.awt.Container contenido = getContentPane();
+        javax.swing.JPanel envoltura = new javax.swing.JPanel(new java.awt.BorderLayout());
+        envoltura.add(contenido, java.awt.BorderLayout.CENTER);
+        envoltura.add(pie, java.awt.BorderLayout.SOUTH);
+        setContentPane(envoltura);
+        getRootPane().setDefaultButton(cerrar);
+        getRootPane().registerKeyboardAction(e -> dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        pack();
+    }
+
+    /** Imprime el comprobante de esta venta o muestra su vista previa (como Reimprimir en Consultar ventas). */
+    private void imprimir() {
+        if (venta_seleccionada == null || venta_seleccionada.getId() == 0) {
+            return;
+        }
+        Venta v = new modelo.Venta_modelo().ObtenerVenta(venta_seleccionada.getId());
+        if (v == null) {
+            javax.swing.JOptionPane.showMessageDialog(this, "No se encontró la venta", getTitle(),
+                    javax.swing.JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        impresion.Documento doc = impresion.Comprobantes.venta(v);
+        Object[] opciones = {"Imprimir", "Vista previa", "Cancelar"};
+        int op = javax.swing.JOptionPane.showOptionDialog(this, "Comprobante: " + lblDocumento.getText() + " N° "
+                + lblNumero.getText() + " · Total " + lblTotal.getText(), "Imprimir (copia)",
+                javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]);
+        if (op == 0) {
+            impresion.Impresora.imprimir(this, doc);
+        } else if (op == 1) {
+            impresion.VistaPrevia.mostrar(this, doc);
+        }
     }
 
     /**

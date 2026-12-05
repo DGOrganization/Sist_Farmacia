@@ -87,10 +87,16 @@ public class frmNuevoUsuario extends javax.swing.JDialog {
         ubicacion.add(cboDistrito);
         java.awt.Container c = getContentPane();
         c.removeAll();
-        c.setLayout(new javax.swing.BoxLayout(c, javax.swing.BoxLayout.Y_AXIS));
+        // Cada panel ocupa todo el ancho (con BoxLayout la banda de botones quedaba más angosta
+        // que el formulario y se veía el fondo del diálogo a su derecha).
+        c.setLayout(new java.awt.GridBagLayout());
+        java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.weightx = 1;
+        gbc.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gbc.anchor = java.awt.GridBagConstraints.NORTH;
         for (javax.swing.JComponent p : new javax.swing.JComponent[]{jpPersonales, ubicacion, jpUsuario, jpAcciones}) {
-            p.setAlignmentX(0f);
-            c.add(p);
+            c.add(p, gbc);
         }
         getRootPane().setDefaultButton(btnGuardar);
         pack();
