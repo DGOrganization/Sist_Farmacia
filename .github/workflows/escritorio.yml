@@ -4,7 +4,7 @@ name: Escritorio
 
 on:
   push:
-    branches: [master, 'mejoras-app-escritorio']
+    branches: [master, 'mejoras-app-escritorio', 'mejora-visual']
   pull_request:
     branches: [master]
   workflow_dispatch:
